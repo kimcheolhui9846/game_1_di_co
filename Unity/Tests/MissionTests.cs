@@ -41,6 +41,12 @@ public static class MissionTests
             MotionSamplesStrikeTiming();
             MotionRejectsInvalidTimes();
             Console.WriteLine("PASS combat motion: confirmed actions, unchanged outcomes, replacement and reset, timing and impact");
+            CueFollowsStrikeAndOutcome();
+            CueFollowsPassAndObserve();
+            CueSkipsLateImpactAndExpires();
+            CueCancelsPendingSounds();
+            CueRejectsInvalidTimes();
+            Console.WriteLine("PASS combat cues: confirmation, contact, terminal outcomes, frame stalls, cancellation and clock bounds");
             return 0;
         }
         catch (Exception error)
@@ -423,6 +429,115 @@ public static class MissionTests
 
     private static void ConfirmWithMotion(Mission mission, CombatMotion motion, Move move, float now) =>
         Check(mission.Pick(move) && motion.Confirm(mission, now), "confirmed motion action " + move);
+
+    private static void CueFollowsStrikeAndOutcome()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        var cues = new CombatCues();
+        const float contact = 0.72f * 0.46f;
+        Play(mission, Move.Bypass, Move.Observe);
+        ConfirmWithMotion(mission, motion, Move.Suppress, 0f);
+        int revision = mission.Revision;
+        Check(cues.Start(Move.Suppress, mission.Result, revision, 0f) == Cue.Confirm, "Suppress acknowledges immediately");
+        Check(cues.Poll(revision, 0f) == Cue.None && cues.Poll(revision, 0.33119f) == Cue.None,
+            "Suppress has no delayed sound before contact");
+        Check(motion.Sample(revision, contact).Impact > 0.99f && cues.Poll(revision, contact) == Cue.Cut,
+            "Suppress cuts at visual contact");
+        Check(cues.Poll(revision, contact) == Cue.None && cues.Poll(revision, 0.559f) == Cue.None,
+            "Cut plays once and Rescue waits for its window");
+        Check(cues.Poll(revision, 0.56f) == Cue.Rescue && cues.Poll(revision, 0.56f) == Cue.None,
+            "victory releases once at the opening of the outcome window");
+
+        mission.Restart();
+        Play(mission, Move.Bypass, Move.Observe);
+        ConfirmWithMotion(mission, motion, Move.Attack, 1f);
+        revision = mission.Revision;
+        Check(cues.Start(Move.Attack, mission.Result, revision, 1f) == Cue.Confirm, "Attack acknowledges immediately");
+        Check(cues.Poll(revision, 1.33119f) == Cue.None, "Attack waits for contact with a nonzero start time");
+        Check(cues.Poll(revision, 1f + contact) == Cue.Block, "Attack blocks at contact with a nonzero start time");
+        Check(cues.Poll(revision, 1.5f) == Cue.None, "Block plays once");
+        Check(cues.Poll(revision, 1f + 0.56f) == Cue.Lock, "loss locks at the start of its outcome window");
+    }
+
+    private static void CueFollowsPassAndObserve()
+    {
+        var mission = new Mission();
+        var cues = new CombatCues();
+        Play(mission, Move.Pass);
+        Check(mission.Current == Actor.Aria && cues.Start(Move.Pass, mission.Result, mission.Revision, 0f) == Cue.Confirm,
+            "Pass acknowledges and advances the turn");
+        Check(cues.Poll(mission.Revision, 0.34f) == Cue.None && cues.Poll(mission.Revision, 0.56f) == Cue.None,
+            "Pass has no follow-up sound");
+
+        Play(mission, Move.Observe);
+        Check(cues.Start(Move.Observe, mission.Result, mission.Revision, 1f) == Cue.Confirm,
+            "Observe after Pass acknowledges immediately");
+        Check(cues.Poll(mission.Revision, 1.34f) == Cue.None && cues.Poll(mission.Revision, 1f + 0.56f) == Cue.Lock,
+            "Observe after Pass closes with Lock and no impact");
+    }
+
+    private static void CueSkipsLateImpactAndExpires()
+    {
+        var cues = new CombatCues();
+        cues.Start(Move.Attack, Outcome.Active, 1, 0f);
+        Check(cues.Poll(1, 0.559f) == Cue.Block && cues.Poll(1, 0.56f) == Cue.None,
+            "active Attack can block until the outcome window starts and has no result cue");
+
+        cues.Start(Move.Suppress, Outcome.Win, 2, 0f);
+        Check(cues.Poll(2, 0.56f) == Cue.Rescue && cues.Poll(2, 0.57f) == Cue.None,
+            "a frame stall to the outcome boundary drops the stale Cut");
+
+        cues.Start(Move.Attack, Outcome.Active, 3, 0f);
+        Check(cues.Poll(3, 0.56f) == Cue.None, "an active fight also drops late impact");
+
+        cues.Start(Move.Attack, Outcome.Loss, 4, 0f);
+        Check(cues.Poll(4, 0.899f) == Cue.Lock, "a frame inside the outcome window can still play Lock");
+
+        cues.Start(Move.Attack, Outcome.Loss, 5, 0f);
+        Check(cues.Poll(5, 0.90f) == Cue.None && cues.Poll(5, 0.95f) == Cue.None,
+            "at expiry even a terminal outcome is silent");
+    }
+
+    private static void CueCancelsPendingSounds()
+    {
+        var cues = new CombatCues();
+        cues.Start(Move.Attack, Outcome.Loss, 1, 0f);
+        Check(cues.Start(Move.Observe, Outcome.Active, 2, 0.1f) == Cue.Confirm &&
+            cues.Poll(2, 0.44f) == Cue.None && cues.Poll(2, 0.67f) == Cue.None,
+            "the latest confirmation replaces pending impact and outcome");
+
+        cues.Start(Move.Attack, Outcome.Loss, 3, 0f);
+        Check(cues.Poll(4, 0.1f) == Cue.None && cues.Poll(3, 0.34f) == Cue.None && cues.Poll(3, 0.56f) == Cue.None,
+            "revision change permanently discards pending sounds");
+
+        cues.Start(Move.Suppress, Outcome.Win, 5, 0f);
+        cues.Clear();
+        Check(cues.Poll(5, 0.34f) == Cue.None && cues.Poll(5, 0.56f) == Cue.None,
+            "clearing discards pending impact and outcome");
+
+        Check(cues.Start(Move.None, Outcome.Loss, 6, 0f) == Cue.None &&
+            cues.Start(Move.Close, Outcome.Loss, 6, 0f) == Cue.None && cues.Poll(6, 0.56f) == Cue.None,
+            "markers cannot acknowledge or schedule sounds");
+    }
+
+    private static void CueRejectsInvalidTimes()
+    {
+        var cues = new CombatCues();
+        foreach (float time in new[] { -1f, float.NegativeInfinity, float.PositiveInfinity, float.NaN })
+        {
+            Check(cues.Start(Move.Attack, Outcome.Loss, 1, time) == Cue.None && cues.Poll(1, 0.56f) == Cue.None,
+                "invalid start clock cannot acknowledge or schedule sounds");
+
+            cues.Start(Move.Attack, Outcome.Loss, 1, 0f);
+            Check(cues.Poll(1, time) == Cue.None && cues.Poll(1, 0.56f) == Cue.None,
+                "invalid poll clock permanently discards pending sounds");
+        }
+
+        cues.Start(Move.Suppress, Outcome.Win, 1, 0f);
+        Check(cues.Poll(1, 0.2f) == Cue.None && cues.Poll(1, 0.1f) == Cue.None && cues.Poll(1, 0.56f) == Cue.None,
+            "a clock regression after start permanently discards pending sounds");
+    }
 
     private static void CheckReadOnly<T>(IReadOnlyList<T> items, T invalidValue, string label)
     {
