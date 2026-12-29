@@ -9,3 +9,18 @@
 
 # Local coordination notes (root file only)
 /HANDOFF.md
+
+# Unity generates these per machine, alongside the tracked project files.
+/Unity/[Ll]ibrary/
+/Unity/[Tt]emp/
+/Unity/[Ll]ogs/
+/Unity/[Uu]ser[Ss]ettings/
+/Unity/[Oo]bj/
+/Unity/[Bb]uild*/
+/Unity/.vs/
+/Unity/.idea/
+/Unity/*.csproj
+/Unity/*.sln*
+/Unity/*.user
+/Unity/MemoryCaptures/
+/Unity/Recordings/
