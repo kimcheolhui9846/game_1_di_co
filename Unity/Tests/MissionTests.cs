@@ -35,6 +35,12 @@ public static class MissionTests
             RotateTrainingHistory();
             SwitchTrainingModes();
             Console.WriteLine("PASS mission: 8 normal routes, 5 resisted routes, preview and cancel, invalid and stale input, restart and replay, read-only state, adaptive history");
+            MotionBeginsOnConfirmedActions();
+            MotionKeepsLatestCue();
+            MotionFollowsResultsAndResets();
+            MotionSamplesStrikeTiming();
+            MotionRejectsInvalidTimes();
+            Console.WriteLine("PASS combat motion: confirmed actions, unchanged outcomes, replacement and reset, timing and impact");
             return 0;
         }
         catch (Exception error)
@@ -296,6 +302,127 @@ public static class MissionTests
             !mission.Commit(Move.Bypass, normalOpening), "mode change clears staged input and rejects stale revisions");
         Check(new Mission().RecentOpeners.Count == 0, "new missions do not inherit training history");
     }
+
+    private static void MotionBeginsOnConfirmedActions()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        Check(!motion.Confirm(mission, 0f) && !motion.Sample(mission.Revision, 0f).Active,
+            "empty confirm produces no cue");
+        Check(mission.Pick(Move.Delay) && !motion.Sample(mission.Revision, 0f).Active,
+            "preview produces no cue");
+        mission.Cancel();
+        Check(!motion.Confirm(mission, 0f) && !motion.Sample(mission.Revision, 0f).Active,
+            "cancelled preview produces no cue");
+
+        int before = mission.Revision;
+        ConfirmWithMotion(mission, motion, Move.Delay, 0f);
+        var first = motion.Sample(mission.Revision, 0f);
+        Check(first.Active && first.Source == Actor.Lucid && first.Action == Move.Delay && first.Phase == 0f,
+            "confirmed Delay records Lucid at phase zero");
+        Check(mission.Current == Actor.Aria && mission.Charge == 0 && mission.Revision == before + 1 &&
+            !motion.Sample(before, 0f).Active, "commits once and binds the cue to the new revision");
+        var delayed = motion.Sample(mission.Revision, 0.35f);
+        Check(delayed.Impact == 0f && delayed.Zoom == 0f, "Delay has no strike or camera push");
+
+        mission.Restart();
+        Check(mission.SwitchMode() && mission.DelayResisted, "training starts with Delay locked");
+        Check(!mission.Pick(Move.Delay) && !motion.Confirm(mission, 0.1f) &&
+            !motion.Sample(mission.Revision, 0.1f).Active, "resisted Delay produces no cue");
+    }
+
+    private static void MotionKeepsLatestCue()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        ConfirmWithMotion(mission, motion, Move.Bypass, 1f);
+        int bypassRevision = mission.Revision;
+        Check(motion.Sample(bypassRevision, 1f).Action == Move.Bypass, "Bypass records its own cue");
+        ConfirmWithMotion(mission, motion, Move.Observe, 1f);
+
+        var observed = motion.Sample(mission.Revision, 1f);
+        Check(observed.Active && observed.Source == Actor.Aria && observed.Action == Move.Observe &&
+            observed.Phase == 0f && !motion.Sample(bypassRevision, 1f).Active,
+            "later confirmation at the same time replaces the earlier actor and cue");
+        Check(!motion.Confirm(mission, 1.2f), "empty confirm is rejected during an active cue");
+        var kept = motion.Sample(mission.Revision, 1.2f);
+        Check(kept.Active && kept.Source == Actor.Aria && kept.Action == Move.Observe &&
+            kept.Phase > 0f && kept.Impact == 0f && kept.Zoom == 0f, "rejection does not clear or restart the cue");
+
+        Check(mission.Commit(Move.Suppress, mission.Revision), "advance the rules directly");
+        Check(!motion.Sample(mission.Revision, 1.2f).Active, "a direct later turn cannot reuse the stale cue");
+    }
+
+    private static void MotionFollowsResultsAndResets()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        ConfirmWithMotion(mission, motion, Move.Pass, 0f);
+        Check(mission.Current == Actor.Aria && !motion.Sample(mission.Revision, 0f).Active,
+            "Pass advances the mission without a cue");
+        ConfirmWithMotion(mission, motion, Move.Attack, 0f);
+        var loss = motion.Sample(mission.Revision, 0f);
+        Check(mission.Result == Outcome.Loss && mission.History.Last() == Move.Close &&
+            loss.Active && loss.Source == Actor.Aria && loss.Action == Move.Attack,
+            "Aria's attack cue coexists with immediate automatic closure after Pass");
+
+        mission.Restart();
+        Check(!motion.Sample(mission.Revision, 0f).Active, "retry removes the previous strike cue");
+        Check(mission.SwitchMode(), "enter training");
+        ConfirmWithMotion(mission, motion, Move.Bypass, 0f);
+        ConfirmWithMotion(mission, motion, Move.Observe, 0f);
+        ConfirmWithMotion(mission, motion, Move.Suppress, 0f);
+        var win = motion.Sample(mission.Revision, 0f);
+        Check(mission.Result == Outcome.Win && win.Active && win.Source == Actor.Raven && win.Action == Move.Suppress,
+            "Raven's suppression cue coexists with immediate training victory");
+        Check(mission.SwitchMode() && !motion.Sample(mission.Revision, 0f).Active,
+            "mode switch removes the previous route's cue");
+    }
+
+    private static void MotionSamplesStrikeTiming()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        Play(mission, Move.Bypass, Move.Observe);
+        ConfirmWithMotion(mission, motion, Move.Attack, 0f);
+        int revision = mission.Revision;
+        Check(motion.Sample(revision, 0.288f).Impact == 0f, "windup has no impact");
+        var contact = motion.Sample(revision, 0.3312f);
+        Check(contact.Active && contact.Source == Actor.Raven && contact.Action == Move.Attack &&
+            Math.Abs(contact.Phase - 0.46f) < 0.0001f && contact.Impact > 0.99f &&
+            contact.Zoom > 0f && contact.Zoom <= 0.035f, "Raven contacts at the strike peak with a bounded camera push");
+        var recovery = motion.Sample(revision, 0.432f);
+        Check(recovery.Impact > 0f && recovery.Impact < contact.Impact, "recoil fades after contact");
+        var end = motion.Sample(revision, 0.719f);
+        Check(end.Active && end.Impact == 0f && end.Zoom < contact.Zoom &&
+            !motion.Sample(revision, 0.72f).Active, "effects settle before cue expiry");
+
+        mission.Restart();
+        Play(mission, Move.Bypass, Move.Observe);
+        ConfirmWithMotion(mission, motion, Move.Suppress, 0f);
+        float suppressZoom = motion.Sample(mission.Revision, 0.3312f).Zoom;
+        Check(suppressZoom > contact.Zoom && suppressZoom <= 0.035f, "successful suppression has the strongest push");
+    }
+
+    private static void MotionRejectsInvalidTimes()
+    {
+        var mission = new Mission();
+        var motion = new CombatMotion();
+        ConfirmWithMotion(mission, motion, Move.Bypass, 1f);
+        foreach (float now in new[] { 0.99f, -1f, float.PositiveInfinity, float.NegativeInfinity, float.NaN })
+        {
+            var sample = motion.Sample(mission.Revision, now);
+            Check(!sample.Active && sample.Phase == 0f && sample.Impact == 0f && sample.Zoom == 0f,
+                "invalid sample time returns an inactive frame");
+        }
+
+        ConfirmWithMotion(mission, motion, Move.Attack, float.NaN);
+        Check(mission.Current == Actor.Raven && !motion.Sample(mission.Revision, 1f).Active,
+            "invalid cue timestamp still advances the rules");
+    }
+
+    private static void ConfirmWithMotion(Mission mission, CombatMotion motion, Move move, float now) =>
+        Check(mission.Pick(move) && motion.Confirm(mission, now), "confirmed motion action " + move);
 
     private static void CheckReadOnly<T>(IReadOnlyList<T> items, T invalidValue, string label)
     {

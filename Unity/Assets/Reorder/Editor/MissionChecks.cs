@@ -54,7 +54,7 @@ namespace Reorder.Editor
             Check(m.Current == Actor.Lucid && m.Charge == 1, "initial state");
             Key(KeyCode.Return);
             yield return null;
-            Check(m.Revision == 0, "empty confirm");
+            Check(m.Revision == 0 && !view.MotionFrame.Active, "empty confirm");
             Pointer(EventType.MouseDown, 500, 935);
             yield return null;
             Pointer(EventType.MouseUp, 10, 500);
@@ -67,7 +67,7 @@ namespace Reorder.Editor
             Check(m.Selected == Move.Delay && m.Charge == 1 && m.DisplayOrder[2] == Actor.Raven, "preview");
             Key(KeyCode.Escape);
             yield return null;
-            Check(m.Selected == Move.None && m.DisplayOrder[2] == Actor.Warden, "cancel");
+            Check(m.Selected == Move.None && m.DisplayOrder[2] == Actor.Warden && !view.MotionFrame.Active, "cancel");
             Key(KeyCode.Alpha2);
             yield return null;
             Check(m.Target == Actor.Raven, "bypass");
@@ -76,18 +76,22 @@ namespace Reorder.Editor
             Pointer(EventType.MouseUp, 1690, 945);
             yield return null;
             Check(m.Current == Actor.Aria && m.Charge == 0, "mouse confirm");
+            Check(view.MotionFrame.Active && view.MotionFrame.Action == Move.Bypass, "confirmed bypass cue");
             Key(KeyCode.Return);
             yield return null;
             Check(m.Current == Actor.Aria, "no double submit");
             Key(KeyCode.Alpha1); Key(KeyCode.Return);
             yield return null;
             Check(m.Current == Actor.Raven && m.CanSuppress, "mark");
+            Check(view.MotionFrame.Action == Move.Observe, "observation replaces bypass");
             Key(KeyCode.Alpha1); Key(KeyCode.Return);
             yield return null;
             Check(m.Result == Outcome.Win, "rescue");
+            Check(view.MotionFrame.Action == Move.Suppress && view.MotionFrame.Source == Actor.Raven,
+                "Raven strikes while the result is already interactive");
             Key(KeyCode.R);
             yield return null;
-            Check(m.Current == Actor.Lucid && m.History.Count == 0 && m.Charge == 1, "restart");
+            Check(m.Current == Actor.Lucid && m.History.Count == 0 && m.Charge == 1 && !view.MotionFrame.Active, "restart");
             Key(KeyCode.Alpha1); Key(KeyCode.Return);
             yield return null;
             Key(KeyCode.Alpha2); Key(KeyCode.Return);
@@ -98,6 +102,7 @@ namespace Reorder.Editor
             Key(KeyCode.Alpha2); Key(KeyCode.Return);
             yield return null;
             Check(m.Result == Outcome.Loss && m.History.Last() == Move.Close, "auto close");
+            Check(view.MotionFrame.Action == Move.Attack && view.MotionFrame.Source == Actor.Raven, "blocked sword");
             Pointer(EventType.MouseDown, 1610, 960);
             yield return null;
             Pointer(EventType.MouseUp, 1610, 960);
@@ -178,7 +183,18 @@ namespace Reorder.Editor
                 "Held T switches result to normal only once");
             EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = KeyCode.T });
             yield return null;
-            Debug.Log("PASS REORDER Play checks: normal, training, locked inputs, bypass, retry, relock, held toggle.");
+            Check(!view.MotionFrame.Active, "mode switch clears motion");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return);
+            yield return null;
+            Check(!view.MotionFrame.Active && m.Current == Actor.Aria, "pass has no skill");
+            Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Loss && view.MotionFrame.Source == Actor.Aria &&
+                view.MotionFrame.Action == Move.Attack, "Aria's projectile survives automatic closure");
+            Key(KeyCode.R);
+            yield return null;
+            Check(!view.MotionFrame.Active && m.Current == Actor.Lucid, "reset after impact");
+            Debug.Log("PASS REORDER Play checks: normal, training, locks, movement, strikes, rapid retry and reset.");
         }
     }
 }
