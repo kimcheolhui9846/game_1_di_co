@@ -103,7 +103,82 @@ namespace Reorder.Editor
             Pointer(EventType.MouseUp, 1610, 960);
             yield return null;
             Check(m.Current == Actor.Lucid && m.Charge == 1, "mouse retry");
-            Debug.Log("PASS REORDER Play checks: mouse, keys, preview, cancel, lock, rescue, closure, retry.");
+
+            Pointer(EventType.MouseDown, 1330, 48);
+            yield return null;
+            Pointer(EventType.MouseUp, 1330, 48);
+            yield return null;
+            Check(m.Training && m.DelayResisted && m.SampleCount == 3 && m.Current == Actor.Lucid,
+                "Mouse switch starts locked training");
+            Key(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Selected == Move.Bypass, "Bypass preview");
+
+            int trainingRevision = m.Revision;
+            Pointer(EventType.MouseDown, 500, 935);
+            yield return null;
+            Pointer(EventType.MouseUp, 500, 935);
+            yield return null;
+            Check(m.Selected == Move.None, "Locked Delay click cancels preview");
+            Key(KeyCode.Return);
+            yield return null;
+            Check(m.Current == Actor.Lucid && m.History.Count == 0 && m.Revision == trainingRevision,
+                "Enter after locked click is no-op");
+            Key(KeyCode.Alpha1);
+            yield return null;
+            Check(m.Selected == Move.None && m.History.Count == 0 && m.Charge == 1,
+                "Locked Delay keyboard rejected");
+
+            Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Current == Actor.Aria && !m.CanSwitchMode, "Bypass advances to Aria");
+            Key(KeyCode.T);
+            yield return null;
+            Check(m.Training && m.Current == Actor.Aria, "T refused on Aria");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Current == Actor.Raven && !m.CanSwitchMode, "Observe advances to Raven");
+            Key(KeyCode.T);
+            yield return null;
+            Check(m.Training && m.Current == Actor.Raven, "T refused on Raven");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Win && m.CanSwitchMode, "Bypass Observe Suppress wins");
+
+            Key(KeyCode.R);
+            yield return null;
+            Check(m.Training && !m.DelayResisted && m.SampleCount == 2 && m.Current == Actor.Lucid,
+                "Retry keeps training and unlocks");
+            Check(m.RecentOpeners.SequenceEqual(new[] { Move.Bypass, Move.Delay, Move.Bypass }),
+                "Completed Bypass replaces oldest opener");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Win && m.CanSwitchMode && m.RecentOpeners[2] == Move.Delay,
+                "Delay attempt completes and is recorded");
+            Key(KeyCode.R);
+            yield return null;
+            Check(m.Training && m.DelayResisted && m.Current == Actor.Lucid, "Delay history locks again");
+            Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Win && m.Training && m.CanSwitchMode, "Training result allows switching");
+
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.T });
+            yield return null;
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.T });
+            yield return null;
+            Check(!m.Training && !m.DelayResisted && m.Current == Actor.Lucid && m.Selected == Move.None,
+                "Held T switches result to normal only once");
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = KeyCode.T });
+            yield return null;
+            Debug.Log("PASS REORDER Play checks: normal, training, locked inputs, bypass, retry, relock, held toggle.");
         }
     }
 }

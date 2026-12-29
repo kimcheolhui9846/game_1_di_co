@@ -26,6 +26,8 @@ namespace Reorder
         private static readonly IReadOnlyList<Move> RavenChoices =
             Array.AsReadOnly(new[] { Move.Suppress, Move.Attack });
         private static readonly IReadOnlyList<Move> NoMoves = Array.AsReadOnly(Array.Empty<Move>());
+        private static readonly IReadOnlyList<Move> SampleOpeners =
+            Array.AsReadOnly(new[] { Move.Delay, Move.Bypass, Move.Delay });
 
         private int turnIndex;
         private int selectedRevision;
@@ -54,6 +56,24 @@ namespace Reorder
 
         public IReadOnlyList<Move> History { get; private set; } = NoMoves;
         public bool CanSuppress => Current == Actor.Raven && History[History.Count - 1] == Move.Observe;
+
+        public bool Training { get; private set; }
+        public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
+        public int SampleCount { get; private set; }
+        public bool DelayResisted => Training && RecentOpeners.Count(move => move == Move.Delay) >= 2;
+        public bool CanSwitchMode => Current == Actor.Lucid || Result != Outcome.Active;
+
+        public bool SwitchMode()
+        {
+            if (!CanSwitchMode)
+                return false;
+
+            Training = !Training;
+            RecentOpeners = Training ? SampleOpeners : NoMoves;
+            SampleCount = Training ? SampleOpeners.Count : 0;
+            Restart();
+            return true;
+        }
 
         public bool Pick(Move move)
         {
@@ -98,6 +118,13 @@ namespace Reorder
             }
 
             History = history.AsReadOnly();
+            if (Training && Result != Outcome.Active)
+            {
+                // Both outcomes count. Replace the oldest opener only after an attempt ends.
+                RecentOpeners = Array.AsReadOnly(new[] { RecentOpeners[1], RecentOpeners[2], History[0] });
+                if (SampleCount > 0)
+                    SampleCount--;
+            }
             Revision++;
             return true;
         }
@@ -115,6 +142,7 @@ namespace Reorder
 
         private bool CanPlay(Move move) => Choices.Contains(move)
             && (!IsReorder(move) || Charge > 0)
+            && (move != Move.Delay || !DelayResisted)
             && (move != Move.Suppress || CanSuppress);
 
         private static bool IsReorder(Move move) => move == Move.Delay || move == Move.Bypass;
