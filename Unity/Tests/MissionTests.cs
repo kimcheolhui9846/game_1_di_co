@@ -52,6 +52,7 @@ public static class MissionTests
             MenuTests.Run();
             GuideTests.Run();
             ProgressTests.Run();
+            RatingTests.Run();
             SettingsTests.Run();
             return 0;
         }

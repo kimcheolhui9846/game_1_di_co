@@ -27,6 +27,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check game settings")]
         public static void RunSettings() => Start(ExerciseSettings);
 
+        [MenuItem("REORDER/Check operation ratings")]
+        public static void RunRatings() => Start(ExerciseRatings);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -72,6 +75,56 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseRatings(MissionView view)
+        {
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var move in moves) { Key(move); Key(KeyCode.Return); }
+            }
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            var game = view.Game;
+            yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Return);
+            Key(two); Key(KeyCode.Escape); Play(pass);
+            Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.M);
+            yield return null;
+            Check(!view.AtSelector && !game.Training && !game.SecondOperation && game.History.Count == 1,
+                "no mid-attempt switches");
+            Play(one);
+            yield return null;
+            Check(game.Result == Outcome.Loss && view.LastGrade == "None" && view.LastRetries == 0 &&
+                view.LastCommands == 2 && game.History.Last() == Move.Close, "automatic closure is not a command");
+            Key(KeyCode.S); Key(KeyCode.R); Key(KeyCode.Escape);
+            Key(KeyCode.N); Play(one, two, two, two, one, one);
+            yield return null;
+            Check(game.Result == Outcome.Win && view.LastGrade == "S" && view.LastCommands == 6 &&
+                view.LastRetries == 0 && view.BestGrade(1) == "S", "independent six-command rescue");
+            Key(KeyCode.N); Play(two, one, one);
+            yield return null;
+            Check(view.LastGrade == "A" && view.LastRetries == 1 && view.LastCommands == 3 &&
+                view.BestGrade(0) == "A", "one prior loss across switches");
+            Key(KeyCode.M); Key(KeyCode.Alpha4); Key(KeyCode.Return);
+            Play(pass, one); Key(KeyCode.R); Play(pass, two);
+            yield return null;
+            Check(view.LastRetries == 1 && view.LastGrade == "None" && view.BestGrade(3) == "None",
+                "two failures, no best");
+            Key(KeyCode.M); Key(KeyCode.Return);
+            Play(two); Play(one); // Suppress is locked. Confirming it cannot spend a command.
+            Play(two, one, one, two, one);
+            yield return null;
+            Check(game.ThirdOperation && game.Result == Outcome.Win && view.LastRetries == 2 &&
+                view.LastCommands == 6 && view.LastGrade == "B" && view.BestGrade(3) == "B", "menu preserves retries");
+            Click(view, 1620, 950); Play(two, two, one, one, two, one);
+            yield return null;
+            Check(view.LastGrade == "S" && view.LastRetries == 0 && view.BestGrade(3) == "S",
+                "win resets retries and a better grade replaces B");
+            Key(KeyCode.M); Key(pass); Key(KeyCode.Return); Play(two, one, one);
+            yield return null;
+            Check(game.Training && game.Result == Outcome.Win && view.LastGrade == "None" &&
+                view.BestGrade(2) == "None" && view.BestGrade(0) == "A", "training never awards a grade");
+            Debug.Log("PASS REORDER ratings: S/A/B, switches, locked command, pause, retries, replay and training.");
         }
 
         static IEnumerator ExerciseSettings(MissionView view)
