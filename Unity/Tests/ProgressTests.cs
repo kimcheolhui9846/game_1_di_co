@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using Reorder;
+
+internal static class ProgressTests
+{
+    private const string FirstKey = "REORDER.v1.op01.complete";
+    private const string SecondKey = "REORDER.v1.op02.complete";
+
+    public static void Run()
+    {
+        LoadsOnlyValidMarks();
+        PersistsWinsIndependently(false);
+        PersistsWinsIndependently(true);
+        RecordsActualOperationAfterSwitch();
+        IgnoresNonWinningAndTrainingAttempts();
+        RetriesFailedSaveAfterNextWin();
+        Console.WriteLine("PASS operation progress: independent wins, reloads, invalid values, switches, no-op attempts and save retry");
+    }
+
+    private static void LoadsOnlyValidMarks()
+    {
+        var store = new Store();
+        var fresh = store.Load();
+        Check(!fresh.IsComplete(0) && !fresh.IsComplete(1) && store.Writes.Count == 0, "a new game has no saved completion");
+        store.Values[FirstKey] = 2;
+        store.Values[SecondKey] = 1;
+        var progress = store.Load();
+        store.Values[SecondKey] = 0;
+        Check(!progress.IsComplete(0) && progress.IsComplete(1), "load accepts only 1 and keeps the loaded state");
+        Check(!progress.IsComplete(-1) && !progress.IsComplete(2) && !progress.IsComplete(3), "only operation rows can be complete");
+        Check(store.Reads == 4 && store.Writes.Count == 0, "each instance reads two keys once without writing");
+    }
+
+    private static void PersistsWinsIndependently(bool secondFirst)
+    {
+        var store = new Store();
+        var progress = store.Load();
+        var game = new Mission();
+        if (secondFirst)
+            Check(game.SwitchOperation(), "open Double Lock first");
+        Win(game);
+        progress.Record(game);
+        progress.Record(game);
+        var reloaded = store.Load();
+        Check(reloaded.IsComplete(0) == !secondFirst && reloaded.IsComplete(1) == secondFirst,
+            "reload shows only the operation won first");
+        Check(store.Writes.Count == 1 && store.Writes[0] == (secondFirst ? SecondKey : FirstKey),
+            "duplicate completion writes only the winning operation's key once");
+        Check(game.SwitchOperation(), "switch to the other operation after a win");
+        Win(game);
+        reloaded.Record(game);
+        var both = store.Load();
+        Check(both.IsComplete(0) && both.IsComplete(1) && store.Writes.Count == 2,
+            "a later win persists independently without clearing the first completion");
+    }
+
+    private static void RecordsActualOperationAfterSwitch()
+    {
+        var menu = new OperationMenu();
+        Check(menu.Start() && menu.Launch() && menu.Game.SwitchOperation() && menu.SelectedIndex == 0,
+            "switch to Double Lock while the original selector entry is still remembered");
+        Win(menu.Game);
+        var progress = new Store().Load();
+        progress.Record(menu.Game);
+        Check(!progress.IsComplete(0) && progress.IsComplete(1), "credit the current operation after a gameplay switch");
+    }
+
+    private static void IgnoresNonWinningAndTrainingAttempts()
+    {
+        var store = new Store();
+        store.Values[FirstKey] = 1;
+        var progress = store.Load();
+        var game = new Mission();
+        Check(game.SwitchOperation(), "open Double Lock");
+        Check(game.Pick(Move.Delay), "preview the first move");
+        game.Cancel();
+        progress.Record(game);
+        Play(game, Move.Delay, Move.Attack, Move.Attack);
+        Check(game.Result == Outcome.Active && !game.ShieldUp, "breaking the shield leaves the operation active");
+        progress.Record(game);
+        Play(game, Move.Pass, Move.Observe);
+        Check(game.Result == Outcome.Loss, "Double Lock closes the gate");
+        progress.Record(game);
+        Check(progress.IsComplete(0) && !progress.IsComplete(1) && store.Writes.Count == 0,
+            "cancel, shield break and loss leave existing marks intact");
+
+        var trainingStore = new Store();
+        var trainingProgress = trainingStore.Load();
+        Check(game.SwitchOperation() && game.SwitchMode(), "enter training after loss");
+        Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        Check(game.Result == Outcome.Win && game.Training, "win in adaptive training");
+        trainingProgress.Record(game);
+        Check(!trainingProgress.IsComplete(0) && !trainingProgress.IsComplete(1) && trainingStore.Writes.Count == 0,
+            "a training win has no completion mark");
+    }
+
+    private static void RetriesFailedSaveAfterNextWin()
+    {
+        var store = new Store { CanSave = false };
+        var progress = store.Load();
+        var game = new Mission();
+        Win(game);
+        progress.Record(game);
+        Check(progress.IsComplete(0) && !store.Load().IsComplete(0) && store.Writes.Count == 1,
+            "a failed save preserves the session mark but does not survive reload");
+        game.Restart();
+        progress.Record(game);
+        Check(store.Writes.Count == 1, "retrying the mission does not itself retry saving");
+        store.CanSave = true;
+        Win(game);
+        progress.Record(game);
+        progress.Record(game);
+        Check(store.Load().IsComplete(0) && store.Writes.Count == 2 && store.Writes[1] == FirstKey,
+            "the next win retries the failed save and stops writing after success");
+    }
+
+    private static void Win(Mission game)
+    {
+        if (game.SecondOperation)
+        {
+            Play(game, Move.Delay, Move.Attack, Move.Attack);
+            Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        }
+        else
+        {
+            Play(game, Move.Delay, Move.Observe, Move.Suppress);
+        }
+        Check(game.Result == Outcome.Win, "operation rescue succeeds");
+    }
+
+    private static void Play(Mission game, params Move[] moves)
+    {
+        foreach (Move move in moves)
+            Check(game.Commit(move, game.Revision), "commit " + move);
+    }
+
+    private static void Check(bool condition, string explanation)
+    {
+        if (!condition)
+            throw new InvalidOperationException(explanation);
+    }
+
+    private sealed class Store
+    {
+        internal readonly Dictionary<string, int> Values = new Dictionary<string, int>();
+        internal readonly List<string> Writes = new List<string>();
+        internal bool CanSave = true;
+        internal int Reads;
+
+        internal OperationProgress Load() => new OperationProgress(Read, Save);
+
+        private int Read(string key)
+        {
+            Reads++;
+            return Values.TryGetValue(key, out int value) ? value : 0;
+        }
+
+        private bool Save(string key)
+        {
+            Writes.Add(key);
+            if (!CanSave)
+                return false;
+            Values[key] = 1;
+            return true;
+        }
+    }
+}
