@@ -41,6 +41,15 @@ namespace Reorder
             if (listener) listener.enabled = false;
         }
 
+        public void Configure(int volume, bool muted)
+        {
+            source.volume = volume / 100f;
+            source.mute = muted;
+        }
+
+        public void Pause() => source.Pause();
+        public void Resume() => source.UnPause();
+
         public void Clear()
         {
             cues.Clear();

@@ -26,6 +26,7 @@ try {
         "$project\Assets\Reorder\Mission.cs"
         "$project\Assets\Reorder\OperationMenu.cs"
         "$project\Assets\Reorder\OperationProgress.cs"
+        "$project\Assets\Reorder\GameSettings.cs"
         "$project\Assets\Reorder\FirstPlayGuide.cs"
         "$project\Assets\Reorder\CombatMotion.cs"
         "$project\Assets\Reorder\CombatCues.cs"
@@ -35,6 +36,7 @@ try {
         "$PSScriptRoot\MenuTests.cs"
         "$PSScriptRoot\GuideTests.cs"
         "$PSScriptRoot\ProgressTests.cs"
+        "$PSScriptRoot\SettingsTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }

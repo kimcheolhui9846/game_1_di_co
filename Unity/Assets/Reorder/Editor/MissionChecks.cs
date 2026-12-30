@@ -24,6 +24,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check third operation")]
         public static void RunThird() => Start(ExerciseThird);
 
+        [MenuItem("REORDER/Check game settings")]
+        public static void RunSettings() => Start(ExerciseSettings);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -69,6 +72,83 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseSettings(MissionView view)
+        {
+            yield return null;
+            var audio = view.GetComponent<AudioSource>();
+            var game = view.Game;
+            void Focus(bool focused) => view.SendMessage("OnApplicationFocus", focused);
+            void Hold(KeyCode key) => Send(key, EventType.KeyDown);
+            void Release(KeyCode key) => Send(key, EventType.KeyUp);
+
+            Click(view, 1730, 92);
+            yield return null;
+            Check(view.SettingsOpen && view.AtStart, "title opens settings");
+            Hold(KeyCode.LeftArrow); Hold(KeyCode.LeftArrow); Release(KeyCode.LeftArrow);
+            Key(KeyCode.DownArrow); Key(KeyCode.RightArrow); Key(KeyCode.S);
+            Key(KeyCode.Alpha3); Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.SettingsOpen && view.AtStart && !audio.mute && audio.volume == 1, "cancel without starting");
+            Key(KeyCode.Return); Key(KeyCode.Alpha4); Key(KeyCode.S);
+            Hold(KeyCode.LeftArrow); Hold(KeyCode.LeftArrow); Release(KeyCode.LeftArrow);
+            Key(KeyCode.DownArrow); Key(KeyCode.RightArrow);
+            Key(KeyCode.DownArrow); Key(KeyCode.RightArrow);
+            Key(KeyCode.DownArrow); Key(KeyCode.RightArrow);
+            Hold(KeyCode.Return); Hold(KeyCode.Return); Release(KeyCode.Return);
+            yield return null;
+            Check(!view.SettingsOpen && view.AtSelector && view.TitleSelection == 3 && audio.mute &&
+                Mathf.Approximately(audio.volume, .9f), "apply four settings once, preserve selector");
+            Key(KeyCode.S); Click(view, 1320, 445); Click(view, 1190, 875);
+            yield return null;
+            Check(!view.SettingsOpen && !audio.mute && Mathf.Approximately(audio.volume, .9f), "unmute by pointer");
+            Key(KeyCode.Return); Key(KeyCode.Alpha2); Key(KeyCode.S);
+            yield return null;
+            int revision = game.Revision;
+            Key(KeyCode.Alpha1); Key(KeyCode.M); Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.R);
+            Click(view, 1740, 946);
+            yield return null;
+            Check(view.SettingsOpen && game.Selected == Move.Bypass && game.Revision == revision &&
+                game.Charge == 1 && game.History.Count == 0, "block underlying controls and preserve preview");
+            Focus(false);
+            Key(KeyCode.Return); Key(KeyCode.Escape);
+            yield return null;
+            Focus(true);
+            yield return null;
+            Check(view.SettingsOpen && game.Selected == Move.Bypass, "focus cannot apply, cancel or resume");
+            Click(view, 1190, 902); Click(view, 1190, 902, 2);
+            yield return null;
+            Check(!view.SettingsOpen && game.Selected == Move.Bypass, "apply double click cannot select pass");
+            Key(KeyCode.S); Click(view, 605, 902); Click(view, 605, 902, 2);
+            yield return null;
+            Check(!view.SettingsOpen && game.Selected == Move.Bypass, "cancel double click cannot select delay");
+            Key(KeyCode.Return);
+            Key(KeyCode.Alpha2); Key(KeyCode.Return); Key(KeyCode.S);
+            yield return null;
+            var frozen = view.MotionFrame;
+            Check(view.SettingsOpen && frozen.Active && frozen.Action == Move.Attack && !audio.isPlaying,
+                "pause opening strike");
+            Focus(false); Focus(true);
+            for (int i = 0; i < 10; ++i) yield return null;
+            Check(view.SettingsOpen && view.MotionFrame.Phase == frozen.Phase && !audio.isPlaying &&
+                audio.clip && audio.clip.name == "confirm", "motion and pending cue frozen beyond expiry");
+            Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.SettingsOpen && game.History.Count == 2 && game.Charge == 0, "resume same turn");
+            for (int i = 0; i < 8 && (!audio.clip || audio.clip.name != "block"); ++i) yield return null;
+            Check(audio.clip && audio.clip.name == "block", "resume scheduled impact");
+            Focus(false); Focus(true);
+            Check(!audio.clip && !audio.isPlaying, "normal focus loss still clears audio");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            Key(KeyCode.Alpha3); Key(KeyCode.Return); Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            Click(view, 1790, 48);
+            yield return null;
+            Check(game.Result == Outcome.Loss && view.SettingsOpen, "settings from result");
+            Key(KeyCode.R); Key(KeyCode.M); Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.SettingsOpen && game.Result == Outcome.Loss && !view.AtSelector, "return to same result");
+            Debug.Log("PASS REORDER settings: controls, audio, preview, focus, frozen strike, resumed impact and result.");
         }
 
         static IEnumerator ExerciseGuide(MissionView view)
