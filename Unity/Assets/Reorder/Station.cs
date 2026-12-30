@@ -87,14 +87,26 @@ namespace Reorder
             Door(1239, width);
             Door(1346 + half, width);
             Box(1232, 700, 228, 11, bevel);
-            Color signal = win ? Mint : Danger;
+            bool breached = m.SecondOperation && !m.ShieldUp && !loss;
+            Color signal = win || breached ? Mint : Danger;
             for (int i = 0; i < 3; i++)
             {
                 Disc(1316 + i * 30, 321, 9, 9, navy);
                 Disc(1316 + i * 30, 321, 5, 5, signal);
             }
             Slab(new Rect(1213, 244, 266, 60), Night, signal, 12);
-            Label(win ? "구조 통로" : loss ? "진입 금지" : "대피 완료", new Rect(1213, 244, 266, 60), 28, signal, TextAnchor.MiddleCenter);
+            string sign = win ? "구조 통로" : loss ? "진입 금지" : breached ? "방어막 해제"
+                : m.ShieldUp ? "이중 봉쇄" : "대피 완료";
+            Label(sign, new Rect(1213, 244, 266, 60), 28, signal, TextAnchor.MiddleCenter);
+            if (m.ShieldUp && !loss)
+            {
+                bool hit = m.Current == Actor.Raven && m.History[1] == Move.Attack;
+                Slab(new Rect(1229, 471, 234, 97), Night, Danger, 12);
+                Label(hit ? "방어막   1 / 2" : "방어막   2 / 2", new Rect(1230, 476, 232, 55),
+                    25, Paper, TextAnchor.MiddleCenter);
+                Box(1250, 536, 91, 11, Danger);
+                Box(1351, 536, 91, 11, hit ? Rule : Danger);
+            }
             if (aperture < -.5f)
             {
                 Slab(new Rect(1276, 484, 140, 62), Danger, Paper, 10);

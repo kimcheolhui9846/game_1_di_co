@@ -15,7 +15,8 @@ namespace Reorder
         static readonly Rect CancelBox = new Rect(1358, 882, 188, 156);
         static readonly Rect ConfirmBox = new Rect(1562, 882, 295, 156);
         static readonly Rect RetryBox = new Rect(1400, 897, 420, 108);
-        static readonly Rect ModeBox = new Rect(1170, 15, 354, 65);
+        static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
+        static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
         const TextAnchor Center = TextAnchor.MiddleCenter, Right = TextAnchor.MiddleRight;
         static readonly Color Highlight = Hex("193a38"), Alarm = Hex("32241f");
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
@@ -25,8 +26,8 @@ namespace Reorder
         Station station;
         CombatAudio sounds;
         float endTime;
-        string record;
-        bool delayRejected;
+        string record, firstRound;
+        bool counterRejected;
 
         void Awake()
         {
@@ -50,19 +51,20 @@ namespace Reorder
 
         void Pick(Move move)
         {
-            delayRejected = !Game.Pick(move) && move == Move.Delay && Game.DelayResisted;
+            counterRejected = !Game.Pick(move) && move == Game.BlockedOpener;
         }
 
-        void SwitchMode()
+        void AfterSwitch(bool changed)
         {
-            if (!Game.SwitchMode()) return;
+            if (!changed) return;
             sounds.Clear();
-            delayRejected = false;
+            counterRejected = false;
         }
 
         void Retry()
         {
             sounds.Clear();
+            counterRejected = false;
             Game.Restart();
         }
 
@@ -74,8 +76,13 @@ namespace Reorder
             sounds.Confirm(move, Game, now);
             if (Game.Result == Outcome.Active) return;
             endTime = now;
-            record = string.Join("   >   ", Game.History.Select(m => Titles[(int)m]));
+            bool twoRounds = Game.SecondOperation && !Game.ShieldUp;
+            firstRound = twoRounds ? FormatMoves(Game.History.Take(3)) : null;
+            record = FormatMoves(Game.History.Skip(twoRounds ? 3 : 0));
         }
+
+        static string FormatMoves(IEnumerable<Move> moves) =>
+            string.Join("   >   ", moves.Select(m => Titles[(int)m]));
 
         void Keyboard(Event e)
         {
@@ -85,16 +92,17 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < 3;
             if (!number && key != KeyCode.Return && key != KeyCode.KeypadEnter &&
-                key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T) return;
+                key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N) return;
             e.Use();
             if (!held.Add(key)) return;
-            if (key == KeyCode.T) SwitchMode();
+            if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
+            else if (key == KeyCode.N) AfterSwitch(Game.SwitchOperation());
             else if (Game.Result != Outcome.Active)
             {
                 if (key == KeyCode.R) Retry();
             }
             else if (number && index < Game.Choices.Count) Pick(Game.Choices[index]);
-            else if (key == KeyCode.Escape) { Game.Cancel(); delayRejected = false; }
+            else if (key == KeyCode.Escape) { Game.Cancel(); counterRejected = false; }
             else if (key == KeyCode.Return || key == KeyCode.KeypadEnter) Confirm();
         }
 
@@ -114,13 +122,23 @@ namespace Reorder
         void Controls(Event e)
         {
             Keyboard(e);
+            if (Game.CanSwitchOperation)
+            {
+                if (e.type == EventType.MouseDown && e.clickCount > 1 && Pixel(OperationBox).Contains(e.mousePosition))
+                    e.Use();
+                if (Button(OperationBox, Game.SecondOperation ? "첫 작전 복귀" : "두 번째 작전 시작"))
+                {
+                    AfterSwitch(Game.SwitchOperation());
+                    return;
+                }
+            }
             if (Game.CanSwitchMode)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1 && Pixel(ModeBox).Contains(e.mousePosition))
                     e.Use();
                 if (Button(ModeBox, Game.Training ? "일반 작전 복귀" : "적응 훈련 시작"))
                 {
-                    SwitchMode();
+                    AfterSwitch(Game.SwitchMode());
                     return;
                 }
             }
@@ -167,8 +185,29 @@ namespace Reorder
             for (int i = 0; i < 3; i++) Line(63 + 15*i, 65, 77 + 15*i, 30, 9, Mint);
             Label("RE:ORDER", new Rect(126, 15, 222, 66), 41, Paper);
             Box(357, 28, 2, 41, Rule);
-            Label(Game.Training ? "적응 훈련" : "OP. 01", new Rect(386, 20, 128, 56), 26, Mint);
-            Label("격리문이 닫히기 전에 생존자를 구조하세요", new Rect(530, 16, 625, 64), 29, Paper);
+            Label(Game.Training ? "적응 훈련" : Game.SecondOperation ? "OP. 02" : "OP. 01",
+                new Rect(386, 20, 136, 56), 26, Mint);
+            if (Game.SecondOperation)
+            {
+                Label("이중 봉쇄", new Rect(530, 15, 186, 65), 31, Paper);
+                Color phase = Game.ShieldUp ? Danger : Mint;
+                var round = new Rect(709, 23, 156, 49);
+                Slab(round, Game.ShieldUp ? Alarm : Highlight, phase, 8);
+                Label(Game.ShieldUp ? "1라운드" : "2라운드", round, 24, phase, Center);
+                Label(Game.Result == Outcome.Win ? "구조 완료" : Game.Result == Outcome.Loss ? "격리문 폐쇄"
+                    : Game.ShieldUp ? "연속 공격으로 돌파" : "약점 관측 후 제압", ModeBox, 25, Paper, Center);
+            }
+            else if (Game.CanSwitchOperation)
+                Label("폐쇄 전에 생존자를 구조하세요", new Rect(530, 15, 392, 65), 25, Paper);
+            else
+                Label("격리문이 닫히기 전에 생존자를 구조하세요", new Rect(530, 16, 650, 64), 29, Paper);
+            if (Game.CanSwitchOperation)
+            {
+                Slab(OperationBox, Hover(OperationBox) ? Highlight : Panel, Mint);
+                Label(Game.SecondOperation ? "첫 작전   [ N ]" : "작전 02   [ N ]", OperationBox, 25, Mint, Center);
+            }
+            else if (Game.SecondOperation)
+                Label("종료 후 전환", OperationBox, 22, Muted, Center);
             if (Game.CanSwitchMode)
             {
                 Slab(ModeBox, Hover(ModeBox) ? Highlight : Panel, Hover(ModeBox) ? Mint : Rule);
@@ -200,8 +239,8 @@ namespace Reorder
                 else if (turn) hint = "현재 차례";
                 else if (hazard) hint = Game.Result == Outcome.Loss ? "▲  폐쇄" : "▲  폐쇄 예정";
                 else if (actor == Actor.Warden) hint = "폐쇄 취소";
-                bool resisting = hazard && Game.Result == Outcome.Active && Game.DelayResisted;
-                if (resisting) Label("지연 저항", new Rect(x + 228, 138, 165, 39), 22, Danger, Right);
+                bool resisting = hazard && Game.Result == Outcome.Active && Game.BlockedOpener != Move.None;
+                if (resisting) Label(CounterLabel, new Rect(x + 228, 138, 165, 39), 22, Danger, Right);
                 Label(hint, new Rect(x + 228, 97, 165, resisting ? 48 : 87), moved ? 25 : 22,
                     Game.Result == Outcome.Win ? Mint : accent, Right);
                 if (i == 3) continue;
@@ -211,9 +250,29 @@ namespace Reorder
         }
 
         bool Locked => Game.Current == Actor.Raven && !Game.CanSuppress;
+        string CounterLabel => Game.Training ? "지연 저항" :
+            Game.BlockedOpener == Move.Delay ? "지연 차단" : "우회 차단";
+
+        string Detail(Move move)
+        {
+            if (Game.ShieldUp && move == Move.Observe) return "방어막이 약점을 가립니다";
+            if (Game.ShieldUp && move == Move.Attack) return "방어막에 충격을 줍니다";
+            return Details[(int)move];
+        }
+
         string Hint()
         {
-            if (delayRejected) return "워든이 지연에 저항했습니다. 다른 명령을 선택하세요.";
+            if (counterRejected) return Game.Training ? "워든이 지연에 저항했습니다. 다른 명령을 선택하세요."
+                : $"{CounterLabel}   ·   워든이 1라운드에 사용한 명령을 막았습니다. 다른 명령을 선택하세요.";
+            if (Game.ShieldUp && Game.Selected == Move.None)
+            {
+                if (Game.Current == Actor.Lucid) return "워든의 차례가 오기 전에 두 대원이 연달아 방어막을 공격해야 합니다.";
+                if (Game.Current == Actor.Aria) return Game.Order[2] == Actor.Warden
+                    ? "다음은 워든의 차례입니다. 방어막을 깰 두 번째 공격이 늦습니다."
+                    : "방어막이 약점을 가립니다. 두 대원의 일반 공격을 연달아 맞히세요.";
+                return Game.History[1] == Move.Attack ? "방어막에 균열이 생겼습니다. 한 번 더 타격하면 다음 라운드로 넘어갑니다."
+                    : "방어막이 관측을 막았습니다. 첫 타격이 없어 이번에는 돌파할 수 없습니다.";
+            }
             if (Locked && Game.Selected == Move.None) return "제압 불가   ·   바로 앞 차례에 아리아의 약점 관측이 필요합니다.";
             if (Game.Target != Actor.None)
             {
@@ -221,7 +280,9 @@ namespace Reorder
                 return "예상 순서   /   " + move + " 이동   ·   확정 시 조작권 1회 사용";
             }
             int choice = (int)Game.Selected;
-            if (choice != 0) return "선택한 명령   /   " + Titles[choice] + "     ·     " + Details[choice];
+            if (choice != 0) return "선택한 명령   /   " + Titles[choice] + "     ·     " + Detail(Game.Selected);
+            if (Game.SecondOperation && Game.Current == Actor.Lucid)
+                return $"방어막 해제   ·   조작권 1회 회복   ·   워든이 1라운드 명령에 대응합니다   /   {CounterLabel}";
             if (Game.Training && Game.Current == Actor.Lucid)
                 return Game.DelayResisted ? "최근 3판 중 2회 지연 사용   ·   이번 판은 지연이 잠깁니다."
                     : "최근 3판 중 지연을 2회 이상 쓰면 다음 판에 잠깁니다.";
@@ -263,14 +324,14 @@ namespace Reorder
             if (trainingStart) TrainingHistory();
             int left = trainingStart ? 870 : 356;
             Label(Hint(), new Rect(left, 822, 1856 - left, 49), 24,
-                Game.Selected != Move.None ? Mint : Locked || delayRejected ? Danger : Paper);
+                Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
 
             for (int i = 0; i < Game.Choices.Count; i++)
             {
                 var move = Game.Choices[i];
                 int id = (int)move;
                 var r = Card(i);
-                bool resisted = move == Move.Delay && Game.DelayResisted;
+                bool resisted = move == Game.BlockedOpener;
                 bool selected = Game.Selected == move, locked = resisted || (move == Move.Suppress && Locked);
                 Color tint = locked ? Muted : selected ? Mint : Paper;
                 Slab(r, selected ? Highlight : Panel, selected ? Mint : Hover(r) && !locked ? Muted : Rule);
@@ -280,7 +341,8 @@ namespace Reorder
                 Label(locked ? "잠김" : Costs[id], new Rect(r.x + 78, r.y + 15, r.width - 101, 42),
                     21, locked ? Danger : selected ? Mint : Muted, Right);
                 Label(Titles[id], new Rect(r.x + 19, r.y + 53, r.width - 35, 52), 32, tint);
-                string detail = resisted ? "워든의 지연 저항" : locked ? "약점 관측 필요" : Details[id];
+                string detail = resisted ? "워든의 " + CounterLabel : locked
+                    ? Game.ShieldUp ? "방어막 해제 필요" : "약점 관측 필요" : Detail(move);
                 Label(detail, new Rect(r.x + 22, r.y + 103, r.width - 32, 41), 22, Muted);
             }
             CommandFace(CancelBox, "취소", "ESC", false);
@@ -301,17 +363,24 @@ namespace Reorder
         {
             bool win = Game.Result == Outcome.Win;
             Color tint = win ? Mint : Danger;
+            int start = firstRound == null ? 0 : 3;
             string why = win ? "레이븐이 워든을 제압해 격리문이 열렸습니다."
-                : Game.History[0] == Move.Pass ? "워든이 레이븐보다 먼저 격리문을 닫았습니다."
-                : Game.History[1] != Move.Observe ? "약점 관측이 없어 제압을 사용할 수 없었습니다."
+                : Game.History[start] == Move.Pass ? "워든이 레이븐보다 먼저 격리문을 닫았습니다."
+                : Game.ShieldUp ? "두 대원의 공격이 이어지지 않아 방어막이 남았습니다."
+                : Game.History[start + 1] != Move.Observe ? "약점 관측이 없어 제압을 사용할 수 없었습니다."
                 : "일반 공격으로는 워든의 폐쇄 명령을 막을 수 없습니다.";
             Box(63, 853, 6, 174, tint);
             Label(win ? "구조 성공" : "구조 실패", new Rect(95, 844, 350, 93), 56, tint);
             string next = Game.DelayResisted ? "다음 판   ·   지연 잠김" : "다음 판   ·   지연 가능";
-            Label(Game.Training ? next : "OP. 01   /   END", new Rect(102, 951, 335, 52), 23,
+            Label(Game.Training ? next : Game.SecondOperation ? "OP. 02   /   END" : "OP. 01   /   END", new Rect(102, 951, 335, 52), 23,
                 Game.Training && Game.DelayResisted ? Danger : Muted);
             Label(why, new Rect(453, 859, 925, 84), 31, Paper);
-            Label(record, new Rect(453, 951, 925, 54), 24, Muted);
+            if (firstRound == null) Label(record, new Rect(453, 951, 925, 54), 24, Muted);
+            else
+            {
+                Label("01     " + firstRound, new Rect(453, 943, 925, 41), 23, Muted);
+                Label("02     " + record, new Rect(453, 987, 925, 41), 23, Paper);
+            }
             Slab(RetryBox, Hover(RetryBox) ? Paper : Mint, Mint);
             Label("재도전     [ R ]", RetryBox, 32, Night, Center);
         }
