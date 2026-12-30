@@ -18,6 +18,8 @@ namespace Reorder
         static readonly Rect MenuBox = new Rect(62, 15, 266, 65);
         static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
         static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
+        static readonly Rect GuideBox = new Rect(1620, 818, 236, 56);
+        static readonly string[] GuideSteps = { "", "1 / 3   순서", "2 / 3   관측", "3 / 3   제압" };
         const TextAnchor Center = TextAnchor.MiddleCenter, Right = TextAnchor.MiddleRight;
         static readonly Color Highlight = Hex("193a38"), Alarm = Hex("32241f");
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
@@ -26,6 +28,10 @@ namespace Reorder
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
         public int TitleSelection => menu.SelectedIndex;
+        FirstPlayGuide guide;
+        public int GuideStep => guide.Step;
+        public bool GuideWarning => guide.Warning;
+        public Rect GuideBounds => Pixel(GuideBox);
         readonly CombatMotion motion = new CombatMotion();
         public CombatFrame MotionFrame => motion.Sample(Game.Revision, Time.unscaledTime);
         Station station;
@@ -38,6 +44,7 @@ namespace Reorder
         void Awake()
         {
             Init();
+            guide = new FirstPlayGuide(menu);
             station = new Station();
             title = new TitleScreen();
             sounds = new CombatAudio(gameObject);
@@ -84,6 +91,7 @@ namespace Reorder
             Move move = Game.Selected;
             float now = Time.unscaledTime;
             if (!motion.Confirm(Game, now)) return;
+            guide.AfterConfirm();
             sounds.Confirm(move, Game, now);
             if (Game.Result == Outcome.Active) return;
             endTime = now;
@@ -113,7 +121,7 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < 3;
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
-            if (!number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M &&
+            if (!number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N) return;
             e.Use();
             if (!held.Add(key)) return;
@@ -130,6 +138,7 @@ namespace Reorder
                 else if (enter) ChangeScreen(menu.Launch());
             }
             else if (key == KeyCode.M) ChangeScreen(menu.ReturnToMenu());
+            else if (key == KeyCode.H) guide.Toggle();
             else if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
             else if (key == KeyCode.N) AfterSwitch(Game.SwitchOperation());
             else if (Game.Result != Outcome.Active)
@@ -205,6 +214,19 @@ namespace Reorder
                 if (e.type == EventType.MouseDown && e.clickCount > 1) e.Use();
                 if (Button(RetryBox, "재도전")) Retry();
                 return;
+            }
+            if (guide.Available)
+            {
+                if (e.type == EventType.MouseDown && e.clickCount > 1 && GuideBounds.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    return;
+                }
+                if (Button(GuideBox, guide.Enabled ? "안내 끄기" : "안내 켜기"))
+                {
+                    guide.Toggle();
+                    return;
+                }
             }
             for (int i = 0; i < Game.Choices.Count; ++i)
             {
@@ -380,6 +402,32 @@ namespace Reorder
             }
         }
 
+        void CommandHint()
+        {
+            if (guide.Available)
+            {
+                bool hover = Hover(GuideBox);
+                Slab(GuideBox, hover ? Highlight : Panel, hover ? Mint : Rule, 9);
+                Label(guide.Enabled ? "안내 끄기   [ H ]" : "안내 켜기   [ H ]", GuideBox, 22, Mint, Center);
+                if (guide.Enabled)
+                {
+                    Color tint = guide.Warning ? Danger : Mint;
+                    var badge = new Rect(356, 822, 170, 48);
+                    Slab(badge, guide.Warning ? Alarm : Highlight, tint, 8);
+                    Label(GuideSteps[guide.Step], badge, 22, tint, Center);
+                    Label(guide.Text, new Rect(546, 822, 1050, 49), 24, guide.Warning ? Danger : Paper);
+                    return;
+                }
+            }
+
+            bool trainingStart = Game.Training && Game.Current == Actor.Lucid;
+            if (trainingStart) TrainingHistory();
+            int left = trainingStart ? 870 : 356;
+            int right = guide.Available ? 1596 : 1856;
+            Label(Hint(), new Rect(left, 822, right - left, 49), 24,
+                Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
+        }
+
         void Commands()
         {
             Color accent = Accent(Game.Current);
@@ -387,11 +435,7 @@ namespace Reorder
             Label("YOUR TURN", new Rect(95, 848, 235, 40), 22, accent);
             Label(Name(Game.Current), new Rect(91, 885, 249, 79), 52, Paper);
             Label(Roles[(int)Game.Current], new Rect(95, 967, 248, 48), 24, Muted);
-            bool trainingStart = Game.Training && Game.Current == Actor.Lucid;
-            if (trainingStart) TrainingHistory();
-            int left = trainingStart ? 870 : 356;
-            Label(Hint(), new Rect(left, 822, 1856 - left, 49), 24,
-                Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
+            CommandHint();
 
             for (int i = 0; i < Game.Choices.Count; i++)
             {
