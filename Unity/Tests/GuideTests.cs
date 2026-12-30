@@ -158,6 +158,11 @@ internal static class GuideTests
             Check(menu.ReturnToMenu(), "return to selector after alternate mode win " + index);
         }
 
+        Check(menu.Select(3) && menu.Launch(), "launch OP03");
+        CheckHidden(guide, true, "OP03 opening");
+        menu.Game.Restart();
+        CheckHidden(guide, true, "OP03 retry");
+        Check(menu.ReturnToMenu(), "return from OP03");
         Check(menu.Select(0) && menu.Launch(), "return to OP01");
         Hint(guide, 1, false, "OP01 after alternate modes");
         Check(menu.Game.SwitchMode(), "switch to training directly from gameplay");

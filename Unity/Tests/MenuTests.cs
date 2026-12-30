@@ -8,6 +8,7 @@ internal static class MenuTests
     {
         NavigateStartAndSelector();
         LaunchEachOperation();
+        ReturnAndRetryThirdOperation();
         ReturnDuringOpeningPreview();
         RejectReturnDuringActivePlay();
         ReturnAfterNormalWin();
@@ -29,11 +30,11 @@ internal static class MenuTests
 
         Check(menu.Start() && !menu.AtStart && menu.AtSelector, "Start opens the selector");
         Check(!menu.Start() && !menu.ReturnToMenu() && !menu.CanReturn, "selector guards Start and Return");
-        Check(!menu.Select(-1) && !menu.Select(3) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(!menu.Select(-1) && !menu.Select(4) && menu.SelectedIndex == 0, "invalid choices are inert");
         menu.Step(-1);
-        Check(menu.SelectedIndex == 2, "previous wraps from OP01 to training");
+        Check(menu.SelectedIndex == 3, "previous wraps from OP01 to OP03");
         menu.Step(1);
-        Check(menu.SelectedIndex == 0, "next wraps from training to OP01");
+        Check(menu.SelectedIndex == 0, "next wraps from OP03 to OP01");
         Check(menu.Select(1) && menu.Back() && menu.AtStart && !menu.AtSelector,
             "Back returns from the selector to Start");
         Check(menu.Start() && menu.SelectedIndex == 1 && menu.Game.Revision == 0,
@@ -59,6 +60,31 @@ internal static class MenuTests
         Check(training.Training && !training.SecondOperation && training.DelayResisted && training.Revision == 1,
             "training launch switches mode once");
         CheckSeedSamples(training);
+
+        var third = Launch(3).Game;
+        Check(third.ThirdOperation && !third.ThirdFinalRound && !third.SecondOperation
+            && !third.Training && third.Revision == 1, "OP03 launches at round one");
+    }
+
+    private static void ReturnAndRetryThirdOperation()
+    {
+        var menu = Launch(3);
+        Mission game = menu.Game;
+        Check(!game.SwitchOperation() && !game.SwitchMode(), "OP03 uses the menu to switch operations");
+        Check(game.Pick(Move.Bypass), "preview the opening move");
+        CheckReturn(menu, 3);
+        Check(menu.Back() && menu.Start() && menu.SelectedIndex == 3 && menu.Launch(),
+            "opening the selector again remembers OP03");
+        Play(game, Move.Pass, Move.Attack);
+        Check(game.Result == Outcome.Loss, "a passed opening followed by an attack closes the gate");
+        game.Restart();
+        Check(game.ThirdOperation && !game.ThirdFinalRound && game.History.Count == 0,
+            "retry stays in OP03 and resets the round");
+        Play(game, Move.Pass, Move.Attack);
+        CheckReturn(menu, 3);
+        Check(menu.Select(2) && menu.Launch() && game.Training && !game.ThirdOperation,
+            "training remains row three and starts independently of OP03");
+        CheckSeedSamples(game);
     }
 
     private static void ReturnDuringOpeningPreview()
@@ -173,7 +199,8 @@ internal static class MenuTests
         Check(menu.AtSelector && !menu.AtStart && !menu.CanReturn && menu.SelectedIndex == expectedIndex,
             "return opens the selector at the last gameplay mode");
         Check(ReferenceEquals(menu.Game, game) && game.Revision == revision + 1 && !game.Training
-            && !game.SecondOperation && !game.ShieldUp && game.BlockedOpener == Move.None,
+            && !game.SecondOperation && !game.ShieldUp && !game.ThirdOperation && !game.ThirdFinalRound
+            && game.BlockedOpener == Move.None,
             "return normalizes the same mission with exactly one revision change");
         Check(game.Result == Outcome.Active && game.Current == Actor.Lucid && game.Charge == 1
             && game.History.Count == 0 && game.Selected == Move.None && game.Target == Actor.None

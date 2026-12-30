@@ -21,6 +21,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check first play guide")]
         public static void RunGuide() => Start(ExerciseGuide);
 
+        [MenuItem("REORDER/Check third operation")]
+        public static void RunThird() => Start(ExerciseThird);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -164,16 +167,16 @@ namespace Reorder.Editor
             BlockedKeys(); Click(view, 500, 935); Click(view, 250, -25);
             Pointer(view, EventType.MouseDown, 300, 380);
             yield return null;
-            Pointer(view, EventType.MouseUp, 300, 550);
+            Pointer(view, EventType.MouseUp, 300, 496);
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 0 && m.Revision == 0 && m.Selected == Move.None,
                 "selector ignores battle, margin and drag across rows");
             Key(KeyCode.UpArrow); Key(KeyCode.Escape);
             yield return null;
-            Check(view.AtStart && view.TitleSelection == 2, "wrap and back");
+            Check(view.AtStart && view.TitleSelection == 3, "wrap and back");
             Hold(KeyCode.Return); Hold(KeyCode.Return);
             yield return null;
-            Check(view.AtSelector && view.TitleSelection == 2, "held Enter opens list only");
+            Check(view.AtSelector && view.TitleSelection == 3, "held Enter opens list only");
             Release(KeyCode.Return); Click(view, 185, 870);
             yield return null;
             Check(view.AtStart, "mouse back");
@@ -187,7 +190,7 @@ namespace Reorder.Editor
             Release(KeyCode.Return); Hold(KeyCode.M);
             yield return null;
             Check(view.AtSelector && m.Selected == Move.None && m.Revision == 1, "preview cleared on menu");
-            Click(view, 300, 550); Hold(KeyCode.M); Key(KeyCode.T);
+            Click(view, 300, 496); Hold(KeyCode.M); Key(KeyCode.T);
             yield return null;
             Check(!view.AtSelector && m.SecondOperation && m.ShieldUp && !m.Training, "row beats cursor, held M ignored");
             Release(KeyCode.M); Key(KeyCode.M);
@@ -220,7 +223,63 @@ namespace Reorder.Editor
                 !m.Training && audio.clip == null && !view.MotionFrame.Active, "training exit clears history and effects");
             Check(view.OperationLabel(2) == "적응 훈련" && view.OperationLabel(0) == "첫 작전",
                 "training never receives a completion label");
+            Click(view, 300, 755);
+            yield return null;
+            Check(m.ThirdOperation && !m.Training && !m.SecondOperation, "fourth row launches OP03");
+            Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 3 && !m.ThirdOperation, "return from OP03");
             Debug.Log("PASS REORDER menu: start, selector, all modes, held keys, pointer and result return.");
+        }
+
+        static IEnumerator ExerciseThird(MissionView view)
+        {
+            var m = view.Game;
+            yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Alpha4); Key(KeyCode.Return);
+            yield return null;
+            Check(m.ThirdOperation && !m.ThirdFinalRound && !view.AtSelector, "launch OP03 by number");
+            Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.H); Key(KeyCode.Alpha4);
+            yield return null;
+            Check(m.ThirdOperation && view.GuideStep == 0 && m.Selected == Move.None, "OP03 shortcuts");
+            void Execute(KeyCode key) { Key(key); Key(KeyCode.Return); }
+            Key(KeyCode.Alpha2);
+            yield return null;
+            Check(m.DisplayOrder[1] == Actor.Raven && m.Order[1] == Actor.Aria && m.Charge == 1, "reverse preview");
+            Key(KeyCode.Escape);
+            yield return null;
+            Check(m.DisplayOrder[1] == Actor.Aria && m.Charge == 1, "cancel reverse preview");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Current == Actor.Raven && !m.CanSuppress, "Raven acts before Aria");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Current == Actor.Aria && view.MotionFrame.Source == Actor.Raven, "opening strike");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.ThirdFinalRound && m.History.Count == 3 && m.Charge == 1 &&
+                view.OperationLabel(3) == "역순 침투", "observing marks the target without completing OP03");
+            Key(KeyCode.M); Key(KeyCode.N); Key(KeyCode.T); Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(!view.AtSelector && m.Current == Actor.Lucid && m.History.Count == 3, "blocked second bypass");
+            Execute(KeyCode.Alpha1); Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.CanSuppress && m.Current == Actor.Raven, "marked attack enables suppression");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.Result == Outcome.Win && view.OperationLabel(3) == "역순 침투 · 완료" &&
+                view.OperationLabel(2) == "적응 훈련", "independent third operation win");
+            Key(KeyCode.R); Key(KeyCode.T); Key(KeyCode.N); Key(KeyCode.H);
+            yield return null;
+            Check(m.ThirdOperation && !m.ThirdFinalRound && m.History.Count == 0 && view.GuideStep == 0, "OP03 retry");
+            Execute(KeyCode.Alpha3); Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.Result == Outcome.Loss, "pass loses");
+            Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 3 && view.OperationLabel(3) == "역순 침투 · 완료",
+                "remember completion and selector after loss");
+            Debug.Log("PASS REORDER OP03: preview, reversed roles, mark, locks, rescue, retry, loss and return.");
         }
 
         // Unity queues input for the following player loop. Assert only after OnGUI has processed it.
