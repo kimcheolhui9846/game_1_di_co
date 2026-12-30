@@ -1,5 +1,32 @@
 # RE:ORDER 두 작전과 적응 훈련 · Unity
 
+## 로컬 Windows 실행판
+
+Windows x64에서 빌드 폴더 안의 **REORDER.exe**를 실행하세요. ZIP을 받았다면 **전체를 압축 해제**한 뒤 실행하세요. `REORDER_Data`, `MonoBleedingEdge`, `UnityPlayer.dll` 등 동봉된 파일과 폴더를 함께 두어야 합니다. 별도 설치가 필요 없는 서명되지 않은 로컬 테스트용 빌드입니다.
+
+처음 실행하면 크기를 조절할 수 있는 1280×720 창이 열립니다. 이전에 저장한 화면 설정에 따라 실제 크기가 달라질 수 있습니다. **시작**을 누르고 원하는 작전을 선택하세요. 게임을 끝내려면 창의 **×**를 누르거나 Alt+F4를 사용하세요.
+
+### 실행판 만들기
+
+Windows용 Unity 6000.7.1f1 에디터와 Windows x64 Mono 빌드 모듈이 필요합니다. 저장소 루트에서 Windows PowerShell로 실행하세요.
+
+```powershell
+& .\Unity\Tests\Test-WindowsPackageChecks.ps1
+& .\Unity\Tools\Build-Windows.ps1
+```
+
+에디터를 자동으로 찾지 못하면 빌드 명령에 `-EditorPath`와 해당 버전의 `Unity.exe` 전체 경로를 지정하세요. 빌드 스크립트는 임시 프로젝트에서 첫 장면과 패키지 버전을 확인하고 Windows 실행판을 만듭니다. 첫 임포트 때는 패키지 다운로드가 필요할 수 있습니다. 원본 프로젝트와 Hub의 작업 사본은 변경하지 않습니다.
+
+성공하면 저장소의 `builds` 아래에 매번 새 `REORDER-Win64-날짜-시간-식별자` 폴더와 같은 이름의 ZIP이 생깁니다. 콘솔에 실행 파일과 ZIP의 전체 경로가 표시됩니다. 두 출력물 모두 Git에서 제외합니다. 실패하면 오류에 표시된 빌드 로그 또는 검사 메시지를 확인하세요.
+
+빌드 시 `Test-WindowsPlayer.ps1`이 필수 파일과 네이티브 바이너리의 x64 여부를 검사하고, 폴더와 ZIP의 파일 목록과 각 파일의 SHA-256을 대조합니다. 다시 검사하려면 아래 두 경로를 실제 출력 경로로 바꿔 실행하세요.
+
+```powershell
+& .\Unity\Tests\Test-WindowsPlayer.ps1 -PlayerDirectory '빌드 폴더 경로' -Archive 'ZIP 파일 경로'
+```
+
+## Unity 에디터에서 실행하기
+
 Unity Hub의 **Projects**에서 이 문서가 있는 `Unity` 폴더를 추가하고 Windows용 **6000.7.1f1**로 여세요. 첫 실행에서 Unity가 패키지를 가져올 때는 네트워크 연결이 필요할 수 있습니다.
 
 1. Project 창에서 `Assets/Reorder/Scenes/FirstOperation.unity`를 더블클릭합니다.
@@ -94,7 +121,7 @@ Play 검사는 훈련 전환, 잠긴 지연 선택과 우회, 재도전 후 잠�
 - `Ink.cs`는 화면 비율과 한글 글꼴을 처리하고 `Station.cs`는 인물과 격리문을 그립니다. Windows에서는 맑은 고딕을 우선합니다.
 - `CombatMotion.cs`가 확정한 명령과 재생 시간을 연결합니다. `CombatPose.cs`는 신체와 장비를, `SkillSignals.cs`와 `StrikeEffects.cs`는 신호와 타격을 그립니다.
 - `Assets/Reorder/Resources/Reorder`에 기존 배경 및 인물 리소스가 있습니다. 인물은 저장소의 `art/standins` SVG를 Godot 4.5.1에서 두 배 크기인 640×960 PNG로 렌더했습니다. 교체 시 파일명과 발 위치를 유지합니다.
-- `FirstOperation` 장면에서 두 작전과 적응 훈련을 모두 실행합니다. 검증 환경은 Windows 에디터입니다. 독립 실행 파일은 포함하지 않습니다.
+- `FirstOperation` 장면에서 두 작전과 적응 훈련을 모두 실행합니다. Windows 빌드용 에디터 코드는 `Tools/WindowsPlayer.cs`에서 임시 프로젝트로만 복사합니다.
 
 ### 동작용 텍스처 다시 만들기
 
