@@ -18,7 +18,7 @@ namespace Reorder.Editor
 
             PlayerSettings.companyName = "REORDER";
             PlayerSettings.productName = "REORDER";
-            PlayerSettings.bundleVersion = "0.16.0";
+            PlayerSettings.bundleVersion = "0.17.0";
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;

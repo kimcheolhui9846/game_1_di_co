@@ -49,6 +49,7 @@ public static class MissionTests
             Console.WriteLine("PASS combat cues: confirmation, contact, terminal outcomes, frame stalls, cancellation and clock bounds");
             SecondOperationTests.Run();
             ThirdOperationTests.Run();
+            FourthOperationTests.Run();
             MenuTests.Run();
             GuideTests.Run();
             ProgressTests.Run();

@@ -10,6 +10,7 @@ internal static class ProgressTests
 
     public static void Run()
     {
+        SavesFourthRescueOnly();
         LoadsOnlyValidMarks();
         PersistsWinsIndependently(false);
         PersistsWinsIndependently(true);
@@ -18,6 +19,25 @@ internal static class ProgressTests
         IgnoresNonWinningAndTrainingAttempts();
         RetriesFailedSaveAfterNextWin();
         Console.WriteLine("PASS operation progress: independent wins, reloads, invalid values, switches, no-op attempts and save retry");
+    }
+
+    private static void SavesFourthRescueOnly()
+    {
+        const string fourth = "REORDER.v1.op04.complete";
+        var store = new Store();
+        store.Values[ThirdKey] = 1;
+        store.Values[fourth] = 2;
+        var progress = store.Load();
+        var game = new Mission();
+        Check(game.SwitchFourthOperation(), "enter silent infiltration");
+        Play(game, Move.Pass, Move.Observe);
+        progress.Record(game);
+        Check(progress.IsComplete(3) && !progress.IsComplete(4) && store.Writes.Count == 0, "signal alone gives no credit");
+        Play(game, Move.Bypass, Move.Attack, Move.Suppress);
+        progress.Record(game);
+        progress.Record(game);
+        Check(store.Writes.Count == 1 && store.Writes[0] == fourth && store.Load().IsComplete(4),
+            "OP04 writes and reloads just its own completion");
     }
 
     private static void LoadsOnlyValidMarks()
@@ -34,7 +54,7 @@ internal static class ProgressTests
         Check(!progress.IsComplete(0) && progress.IsComplete(1), "load accepts only 1 and keeps the loaded state");
         Check(!progress.IsComplete(-1) && !progress.IsComplete(2) && progress.IsComplete(3)
             && !progress.IsComplete(4), "the new key marks OP03 on row four and leaves training unmarked");
-        Check(store.Reads == 6 && store.Writes.Count == 0, "each instance reads three keys once without writing");
+        Check(store.Reads == 8 && store.Writes.Count == 0, "each instance reads four keys once without writing");
     }
 
     private static void PersistsWinsIndependently(bool secondFirst)

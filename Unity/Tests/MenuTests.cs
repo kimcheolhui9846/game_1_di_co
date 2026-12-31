@@ -9,6 +9,7 @@ internal static class MenuTests
         NavigateStartAndSelector();
         LaunchEachOperation();
         ReturnAndRetryThirdOperation();
+        ReturnAndRetryFourthOperation();
         ReturnDuringOpeningPreview();
         RejectReturnDuringActivePlay();
         ReturnAfterNormalWin();
@@ -35,11 +36,11 @@ internal static class MenuTests
 
         Check(menu.Start() && !menu.AtStart && menu.AtSelector, "Start opens the selector");
         Check(!menu.Start() && !menu.ReturnToMenu() && !menu.CanReturn, "selector guards Start and Return");
-        Check(!menu.Select(-1) && !menu.Select(4) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(!menu.Select(-1) && !menu.Select(5) && menu.SelectedIndex == 0, "invalid choices are inert");
         menu.Step(-1);
-        Check(menu.SelectedIndex == 3, "previous wraps from OP01 to OP03");
+        Check(menu.SelectedIndex == OperationMenu.FourthOperationIndex, "previous wraps from OP01 to OP04");
         menu.Step(1);
-        Check(menu.SelectedIndex == 0, "next wraps from OP03 to OP01");
+        Check(menu.SelectedIndex == 0, "next wraps from OP04 to OP01");
         Check(menu.Select(1) && menu.Back() && menu.AtStart && !menu.AtSelector,
             "Back returns from the selector to Start");
         Check(menu.Start() && menu.SelectedIndex == 1 && menu.Game.Revision == 0,
@@ -69,6 +70,35 @@ internal static class MenuTests
         var third = Launch(3).Game;
         Check(third.ThirdOperation && !third.ThirdFinalRound && !third.SecondOperation
             && !third.Training && third.Revision == 1, "OP03 launches at round one");
+
+        var fourth = Launch(OperationMenu.FourthOperationIndex).Game;
+        Check(fourth.FourthOperation && !fourth.FourthFinalRound && !fourth.ThirdOperation
+            && !fourth.SecondOperation && !fourth.Training && fourth.Revision == 1, "OP04 launches at round one");
+    }
+
+    private static void ReturnAndRetryFourthOperation()
+    {
+        const int index = OperationMenu.FourthOperationIndex;
+        var menu = Launch(index);
+        Mission game = menu.Game;
+        Check(game.Pick(Move.Delay), "preview an OP04 opener before returning");
+        CheckReturn(menu, index);
+        Check(menu.Back() && menu.Start() && menu.SelectedIndex == index && menu.Launch(),
+            "opening the selector again remembers OP04");
+        Play(game, Move.Pass, Move.Observe);
+        Check(game.FourthFinalRound && game.Current == Actor.Lucid, "OP04 starts round two at Lucid");
+        CheckDeniedReturn(menu, index, Move.None, Move.Pass, Move.Observe);
+        Check(game.Pick(Move.Bypass), "preview Bypass at the start of round two");
+        CheckDeniedReturn(menu, index, Move.Bypass, Move.Pass, Move.Observe);
+        Play(game, Move.Pass, Move.Observe);
+        Check(game.Result == Outcome.Loss, "passing again closes the gate");
+        game.Restart();
+        Check(game.FourthOperation && !game.FourthFinalRound && game.History.Count == 0
+            && game.BlockedOpener == Move.None && menu.SelectedIndex == index,
+            "retry stays in OP04 and resets the round");
+        Play(game, Move.Pass, Move.Attack);
+        Check(game.Result == Outcome.Loss, "attacking after Pass in round one closes the gate");
+        CheckReturn(menu, index);
     }
 
     private static void ReturnAndRetryThirdOperation()
@@ -230,12 +260,18 @@ internal static class MenuTests
         Play(game, Move.Bypass, Move.Attack, Move.Observe, Move.Delay, Move.Attack, Move.Suppress);
         Check(game.Result == Outcome.Win && game.ThirdFinalRound && game.BlockedOpener == Move.Bypass,
             "the OP03 route reaches a win with its own opener lock");
-        CheckDeniedAdvance(menu);
         game.Restart();
         Check(game.ThirdOperation && !game.ThirdFinalRound && game.BlockedOpener == Move.None
             && game.Result == Outcome.Active && menu.SelectedIndex == OperationMenu.ThirdOperationIndex,
             "R retries OP03 from round one and keeps its menu row");
-        CheckReturn(menu, OperationMenu.ThirdOperationIndex);
+        Play(game, Move.Bypass, Move.Attack, Move.Observe, Move.Delay, Move.Attack, Move.Suppress);
+        CheckAdvance(menu, OperationMenu.FourthOperationIndex);
+        Check(game.FourthOperation && !game.FourthFinalRound && !game.ThirdOperation
+            && !game.ThirdFinalRound && !game.SecondOperation, "OP03 win advances to OP04 round one");
+        Play(game, Move.Pass, Move.Observe, Move.Bypass, Move.Attack, Move.Suppress);
+        Check(game.Result == Outcome.Win, "OP04 ends the campaign at a win");
+        CheckDeniedAdvance(menu);
+        CheckReturn(menu, OperationMenu.FourthOperationIndex);
     }
 
     private static void AdvancePreservesDestinationRatings()
@@ -314,11 +350,11 @@ internal static class MenuTests
         Mission game = menu.Game;
         var before = (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
             game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
-            game.BlockedOpener, game.RecentOpeners, game.SampleCount);
+            game.FourthOperation, game.FourthFinalRound, game.BlockedOpener, game.RecentOpeners, game.SampleCount);
         Check(!menu.CanAdvance && !menu.Advance(), "an ineligible screen or mission cannot advance");
         Check(before == (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
             game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
-            game.BlockedOpener, game.RecentOpeners, game.SampleCount),
+            game.FourthOperation, game.FourthFinalRound, game.BlockedOpener, game.RecentOpeners, game.SampleCount),
             "refusing advance preserves the screen, cursor, and mission state");
     }
 
@@ -341,6 +377,7 @@ internal static class MenuTests
             "return opens the selector at the last gameplay mode");
         Check(ReferenceEquals(menu.Game, game) && game.Revision == revision + 1 && !game.Training
             && !game.SecondOperation && !game.ShieldUp && !game.ThirdOperation && !game.ThirdFinalRound
+            && !game.FourthOperation && !game.FourthFinalRound
             && game.BlockedOpener == Move.None,
             "return normalizes the same mission with exactly one revision change");
         Check(game.Result == Outcome.Active && game.Current == Actor.Lucid && game.Charge == 1
