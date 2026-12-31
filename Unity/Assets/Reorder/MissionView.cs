@@ -46,9 +46,14 @@ namespace Reorder
         readonly CombatMotion motion = new CombatMotion();
         public CombatFrame MotionFrame => motion.Sample(Game.Revision, CombatTime);
         GameSettings settings;
+        int reviewIndex = -1;
+        bool Reviewing => reviewIndex >= 0;
+        bool Paused => settings.IsOpen || Reviewing;
+        bool CanReview => Game.Result != Outcome.Active && Game.ReviewSteps.Count > 0;
+        ReviewStep SelectedStep => Game.ReviewSteps[reviewIndex];
         float pausedAt, pausedDuration;
         bool lostFocus, releasePointer, ignoreClosingClicks;
-        float CombatTime => (settings.IsOpen ? pausedAt : Time.unscaledTime) - pausedDuration;
+        float CombatTime => (Paused ? pausedAt : Time.unscaledTime) - pausedDuration;
         Rect SettingsButton => AtStart || AtSelector ? SettingsPanel.TitleButton : SettingsPanel.BattleButton;
         Station station;
         TitleScreen title;
@@ -73,7 +78,7 @@ namespace Reorder
         void OnEnable() => sounds.Enable();
         void Update()
         {
-            if (!settings.IsOpen) sounds.Update(Game.Revision, CombatTime);
+            if (!Paused) sounds.Update(Game.Revision, CombatTime);
         }
         void OnDisable() => sounds.Disable();
         void OnDestroy()
@@ -87,12 +92,15 @@ namespace Reorder
             if (focused) return;
             held.Clear();
             releasePointer = true;
-            if (!settings.IsOpen) sounds.Clear();
+            if (!Paused) sounds.Clear();
         }
         public Vector2 ScreenPoint(float x, float y) => Point(x, y);
 
 #if UNITY_EDITOR
         public bool SettingsOpen => settings.IsOpen;
+        public int ReviewPosition => reviewIndex + 1;
+        public string ReviewMessage => Reviewing ? ReviewPanel.Explain(Game, SelectedStep) : "";
+        public Move ReviewLock => Reviewing ? SelectedStep.Before.BlockedOpener : Move.None;
         public void UseTemporaryProgress()
         {
             progress = new OperationProgress(_ => 0, _ => true);
@@ -191,12 +199,42 @@ namespace Reorder
             record = firstRound = null;
         }
 
-        void OpenSettings()
+        void PauseBattle()
         {
             GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
-            settings.Open();
             pausedAt = Time.unscaledTime;
             sounds.Pause();
+        }
+
+        void ResumeBattle()
+        {
+            // Do not deliver a second click to a control underneath a closed panel.
+            ignoreClosingClicks = true;
+            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+            pausedDuration += Time.unscaledTime - pausedAt;
+            sounds.Resume();
+        }
+
+        void OpenReview()
+        {
+            if (lostFocus || Paused || !CanReview) return;
+            reviewIndex = 0;
+            PauseBattle();
+        }
+
+        void CloseReview()
+        {
+            reviewIndex = -1;
+            ResumeBattle();
+        }
+
+        void StepReview(int delta) =>
+            reviewIndex = Mathf.Clamp(reviewIndex + delta, 0, Game.ReviewSteps.Count - 1);
+
+        void OpenSettings()
+        {
+            settings.Open();
+            PauseBattle();
         }
 
         void CloseSettings(bool apply)
@@ -209,11 +247,7 @@ namespace Reorder
                 SettingsPanel.ApplyDisplay(settings);
             }
             else settings.Cancel();
-            // A second press of Apply or Cancel can land on a command card underneath.
-            ignoreClosingClicks = true;
-            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
-            pausedDuration += Time.unscaledTime - pausedAt;
-            sounds.Resume();
+            ResumeBattle();
         }
 
         void ToggleGuide()
@@ -235,11 +269,18 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
-            if (!settings.IsOpen && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
+            if (!Paused && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
             e.Use();
             if (!held.Add(key)) return;
-            if (settings.IsOpen)
+            if (Reviewing)
+            {
+                if (lostFocus) return;
+                if (key == KeyCode.Escape) CloseReview();
+                else if (key == KeyCode.LeftArrow) StepReview(-1);
+                else if (key == KeyCode.RightArrow) StepReview(1);
+            }
+            else if (settings.IsOpen)
             {
                 if (lostFocus) return;
                 if (enter || key == KeyCode.Escape) CloseSettings(enter);
@@ -268,6 +309,7 @@ namespace Reorder
             else if (Game.Result != Outcome.Active)
             {
                 if (key == KeyCode.R) Retry();
+                else if (key == KeyCode.V) OpenReview();
                 else if (key == KeyCode.F && !lostFocus) ChangeScreen(menu.Advance());
             }
             else if (number && index < Game.Choices.Count) Pick(Game.Choices[index]);
@@ -300,6 +342,15 @@ namespace Reorder
             {
                 if (e.clickCount > 1) { e.Use(); return; }
                 ignoreClosingClicks = false;
+            }
+            if (Reviewing)
+            {
+                if (lostFocus) return;
+                if (e.type == EventType.MouseDown && e.clickCount > 1) { e.Use(); return; }
+                if (Button(ReviewPanel.Close, "결과로 돌아가기")) CloseReview();
+                else if (Button(ReviewPanel.Previous, "이전 명령")) StepReview(-1);
+                else if (Button(ReviewPanel.Next, "다음 명령")) StepReview(1);
+                return;
             }
             if (settings.IsOpen)
             {
@@ -357,6 +408,11 @@ namespace Reorder
             if (Game.Result != Outcome.Active)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1) e.Use();
+                if (CanReview && Button(ReviewPanel.Open, "복기"))
+                {
+                    OpenReview();
+                    return;
+                }
                 if (menu.CanAdvance && Button(NextBox, "다음 작전") && !lostFocus)
                 {
                     ChangeScreen(menu.Advance());
@@ -400,6 +456,7 @@ namespace Reorder
             if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress, ratings);
             else PaintBattle();
             SettingsPanel.PaintButton(SettingsButton);
+            if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles[(int)SelectedStep.Move]);
             if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
         }
 
@@ -462,9 +519,18 @@ namespace Reorder
             }
             else if (Game.Training)
                 Label("작전 종료 후 모드 전환", ModeBox, 22, Muted, Center);
-            Label("조작권", new Rect(1546, 20, 86, 56), 23, Muted);
-            Color tint = Game.Charge == 1 ? Mint : Muted;
-            Label(Game.Charge == 1 ? "1 / 1" : "0 / 1", new Rect(1628, 18, 74, 60), 26, tint, Right);
+            if (CanReview)
+            {
+                var box = ReviewPanel.Open;
+                Slab(box, Hover(box) ? Highlight : Panel, Mint);
+                Label("복기  [ V ]", box, 25, Mint, Center);
+            }
+            else
+            {
+                Label("조작권", new Rect(1546, 20, 86, 56), 23, Muted);
+                Color tint = Game.Charge == 1 ? Mint : Muted;
+                Label(Game.Charge == 1 ? "1 / 1" : "0 / 1", new Rect(1628, 18, 74, 60), 26, tint, Right);
+            }
 
             for (int i = 0; i < 4; i++)
             {

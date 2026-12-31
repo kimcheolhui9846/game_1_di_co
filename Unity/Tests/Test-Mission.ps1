@@ -40,6 +40,7 @@ try {
         "$PSScriptRoot\ProgressTests.cs"
         "$PSScriptRoot\RatingTests.cs"
         "$PSScriptRoot\SettingsTests.cs"
+        "$PSScriptRoot\ReviewTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }

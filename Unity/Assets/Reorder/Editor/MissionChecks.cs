@@ -39,6 +39,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check tactical hints")]
         public static void RunHints() => Start(ExerciseHints);
 
+        [MenuItem("REORDER/Check battle review")]
+        public static void RunReview() => Start(ExerciseReview);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -84,6 +87,102 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseReview(MissionView view)
+        {
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            const KeyCode right = KeyCode.RightArrow, left = KeyCode.LeftArrow;
+            var game = view.Game;
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var key in moves) { Key(key); Key(KeyCode.Return); }
+            }
+            void At(int step, string text)
+            {
+                Check(view.ReviewPosition == step && view.ReviewMessage.Contains(text), "review " + step + " " + text);
+            }
+            yield return null;
+            Key(KeyCode.V); Key(KeyCode.Return); Key(KeyCode.V); Key(KeyCode.Return); Key(KeyCode.V);
+            yield return null;
+            Check(view.ReviewPosition == 0 && game.Revision == 0, "empty review unavailable");
+            Play(pass, one); Key(KeyCode.S); Key(KeyCode.V);
+            yield return null;
+            Check(view.SettingsOpen && view.ReviewPosition == 0, "settings own input");
+            Key(KeyCode.Escape);
+            Pointer(view, EventType.MouseDown, 1620, 48); Pointer(view, EventType.MouseUp, 10, 10);
+            yield return null;
+            Check(view.ReviewPosition == 0 && view.LastCommands == 2, "drag out");
+            Click(view, 1620, 48); Key(left);
+            yield return null;
+            At(1, "차례");
+            int revision = game.Revision;
+            Send(right, EventType.KeyDown); Send(right, EventType.KeyDown);
+            Key(KeyCode.R); Key(KeyCode.F); Key(KeyCode.S); Key(KeyCode.M); Key(KeyCode.N); Key(KeyCode.T);
+            Key(KeyCode.H); Key(KeyCode.Return); Click(view, 1740, 950);
+            yield return null;
+            At(2, "폐쇄");
+            Check(game.Revision == revision && !view.SettingsOpen && !view.AtSelector, "review consumes input");
+            Send(right, EventType.KeyUp); Click(view, 750, 865);
+            yield return null;
+            At(2, "폐쇄");
+            Click(view, 440, 865); Click(view, 440, 865, 2);
+            yield return null;
+            At(1, "차례");
+            Click(view, 1400, 865); Click(view, 1400, 865, 2);
+            yield return null;
+            Check(view.ReviewPosition == 0 && game.Result == Outcome.Loss && game.Revision == revision, "safe close");
+            Key(KeyCode.R); Play(one, one, one); Key(KeyCode.V);
+            yield return null;
+            At(1, "워든");
+            var frozen = view.MotionFrame;
+            var audio = view.GetComponent<AudioSource>();
+            Check(frozen.Active && !audio.isPlaying && view.LastGrade == "A" && view.LastRetries == 1, "paused win");
+            Key(right); Key(right); Key(right);
+            yield return null;
+            At(3, "제압");
+            view.SendMessage("OnApplicationFocus", false);
+            Key(left); Key(KeyCode.Escape); Click(view, 1400, 865);
+            yield return null;
+            view.SendMessage("OnApplicationFocus", true);
+            At(3, "제압");
+            Check(view.MotionFrame.Phase == frozen.Phase && !audio.isPlaying, "same step and clock after focus");
+            Key(KeyCode.Escape);
+            yield return null;
+            Check(view.ReviewPosition == 0 && view.MotionFrame.Phase > frozen.Phase &&
+                view.LastGrade == "A" && view.BestGrade(0) == "A", "restore result and clock");
+            Key(KeyCode.V); Key(KeyCode.F);
+            yield return null;
+            At(1, "워든");
+            Key(KeyCode.Escape); Key(KeyCode.F); Play(one, two, two, two, one, one);
+            Key(KeyCode.V); Key(right); Key(right);
+            yield return null;
+            At(3, "방어막 해제");
+            Key(KeyCode.Escape); Key(KeyCode.F); Play(two, two, one, one, two, one);
+            Key(KeyCode.V); Send(right, EventType.KeyDown); Send(right, EventType.KeyDown);
+            yield return null;
+            Check(view.ReviewPosition == 2, "held arrow moves only once");
+            Send(right, EventType.KeyUp); Click(view, 750, 865);
+            yield return null;
+            At(3, "약점 포착");
+            Key(KeyCode.Escape); Key(KeyCode.F); Key(KeyCode.H); Play(pass, one, two, two, one);
+            Key(KeyCode.V); Key(right);
+            yield return null;
+            At(2, "통신 시작");
+            Check(view.LastCommands == 5 && view.BestGrade(4) == "S", "no extra transmission step");
+            Key(KeyCode.Escape); Key(KeyCode.R);
+            yield return null;
+            Check(view.HintsHidden && view.ReviewPosition == 0, "retry keeps hint choice");
+            Key(KeyCode.M); Key(pass); Key(KeyCode.Return); Play(pass, one); Key(KeyCode.V);
+            yield return null;
+            At(1, "차례");
+            var samples = game.RecentOpeners;
+            Check(game.Training && !game.DelayResisted && view.ReviewLock == Move.Delay, "previous training lock");
+            Key(right); Key(left); Key(KeyCode.Escape); Key(KeyCode.V); Key(KeyCode.Escape);
+            yield return null;
+            Check(game.RecentOpeners == samples && view.ReviewPosition == 0 && view.BestGrade(4) == "S",
+                "no training or progress mutation");
+            Debug.Log("PASS REORDER review: orders, outcomes, pause, input, all operations and training.");
         }
 
         static IEnumerator ExerciseHints(MissionView view)
