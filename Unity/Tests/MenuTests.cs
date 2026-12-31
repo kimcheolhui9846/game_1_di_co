@@ -15,7 +15,12 @@ internal static class MenuTests
         ReturnAfterSecondOperationLoss();
         KeepTrainingProgressOnlyDuringGameplay();
         RememberActualGameplayMode();
-        Console.WriteLine("PASS menu: screen guards, selection, launches, return window, revisions, training resets");
+        AdvanceFromDirectFirstOperation();
+        AdvanceFromActualOperation();
+        AdvanceFromDirectSecondOperation();
+        AdvancePreservesDestinationRatings();
+        RejectAdvanceOutsideEligibleWins();
+        Console.WriteLine("PASS menu: screen guards, selection, launches, returns, continuation, revisions, training resets");
     }
 
     private static void NavigateStartAndSelector()
@@ -179,6 +184,142 @@ internal static class MenuTests
         var normal = Launch(2);
         Check(normal.Game.SwitchMode(), "gameplay can leave training during its opening");
         CheckReturn(normal, 0);
+    }
+
+    private static void AdvanceFromDirectFirstOperation()
+    {
+        var menu = Launch(0);
+        Mission game = menu.Game;
+        Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckAdvance(menu, 1);
+        Check(game.SecondOperation && game.ShieldUp && !game.ThirdOperation, "OP02 starts with its shield up");
+        WinSecondOperation(game);
+        game.Restart();
+        Check(game.SecondOperation && game.ShieldUp && game.BlockedOpener == Move.None && menu.SelectedIndex == 1,
+            "R retries OP02 with its shield restored and keeps the OP02 menu row");
+        WinSecondOperation(game);
+        CheckAdvance(menu, OperationMenu.ThirdOperationIndex);
+    }
+
+    private static void AdvanceFromActualOperation()
+    {
+        var menu = Launch(1);
+        Mission game = menu.Game;
+        Check(game.SwitchOperation() && menu.SelectedIndex == 1, "N enters OP01 while the cursor still points to OP02");
+        Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckAdvance(menu, 1);
+        CheckReturn(menu, 1);
+
+        menu = Launch(0);
+        game = menu.Game;
+        Check(game.SwitchOperation() && menu.SelectedIndex == 0, "N enters OP02 while the cursor still points to OP01");
+        WinSecondOperation(game);
+        CheckAdvance(menu, OperationMenu.ThirdOperationIndex);
+        CheckReturn(menu, OperationMenu.ThirdOperationIndex);
+    }
+
+    private static void AdvanceFromDirectSecondOperation()
+    {
+        var menu = Launch(1);
+        Mission game = menu.Game;
+        WinSecondOperation(game);
+        Check(game.BlockedOpener == Move.Delay, "OP02 finishes with its original opener locked");
+        CheckAdvance(menu, OperationMenu.ThirdOperationIndex);
+        Check(game.ThirdOperation && !game.ThirdFinalRound && !game.SecondOperation && !game.ShieldUp
+            && !game.SwitchOperation() && !game.SwitchMode(), "OP03 starts in round one and rejects N and T");
+        Play(game, Move.Bypass, Move.Attack, Move.Observe, Move.Delay, Move.Attack, Move.Suppress);
+        Check(game.Result == Outcome.Win && game.ThirdFinalRound && game.BlockedOpener == Move.Bypass,
+            "the OP03 route reaches a win with its own opener lock");
+        CheckDeniedAdvance(menu);
+        game.Restart();
+        Check(game.ThirdOperation && !game.ThirdFinalRound && game.BlockedOpener == Move.None
+            && game.Result == Outcome.Active && menu.SelectedIndex == OperationMenu.ThirdOperationIndex,
+            "R retries OP03 from round one and keeps its menu row");
+        CheckReturn(menu, OperationMenu.ThirdOperationIndex);
+    }
+
+    private static void AdvancePreservesDestinationRatings()
+    {
+        int writes = 0;
+        var ratings = new OperationRatings(key => key == "REORDER.v1.op02.best" ? (int)Grade.S : 0,
+            (_, __) => { writes++; return true; });
+        var menu = Launch(1);
+        Mission game = menu.Game;
+        Play(game, Move.Pass, Move.Observe);
+        Check(game.Result == Outcome.Loss, "OP02 loses before playing OP01");
+        ratings.Record(game);
+        Check(game.SwitchOperation(), "switch to OP01 after the OP02 loss");
+        Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        ratings.Record(game);
+        int writesBeforeAdvance = writes;
+        CheckAdvance(menu, 1);
+        Check(writes == writesBeforeAdvance && ratings.Best(0) == Grade.S && ratings.Best(1) == Grade.S,
+            "advancing preserves both bests without writing ratings");
+        WinSecondOperation(game);
+        ratings.Record(game);
+        Check(ratings.LastRetries == 1 && ratings.LastGrade == Grade.A && ratings.Best(1) == Grade.S,
+            "the destination keeps its pending retry count and higher best");
+    }
+
+    private static void RejectAdvanceOutsideEligibleWins()
+    {
+        var menu = new OperationMenu();
+        Play(menu.Game, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckDeniedAdvance(menu);
+        Check(menu.Start(), "open the selector with the same mission");
+        CheckDeniedAdvance(menu);
+
+        menu = Launch(0);
+        Check(menu.Game.Pick(Move.Delay), "preview a valid opening before any commit");
+        CheckDeniedAdvance(menu);
+        Play(menu.Game, Move.Pass);
+        Check(menu.Game.Pick(Move.Observe), "preview a valid move during active gameplay");
+        CheckDeniedAdvance(menu);
+        Play(menu.Game, Move.Observe);
+        Check(menu.Game.Result == Outcome.Loss, "the OP01 route reaches a loss");
+        CheckDeniedAdvance(menu);
+
+        menu = Launch(2);
+        Play(menu.Game, Move.Bypass, Move.Observe, Move.Suppress);
+        Check(menu.Game.Result == Outcome.Win, "the training route reaches a win");
+        CheckDeniedAdvance(menu);
+    }
+
+    private static void WinSecondOperation(Mission game)
+    {
+        Play(game, Move.Delay, Move.Attack, Move.Attack, Move.Bypass, Move.Observe, Move.Suppress);
+        Check(game.Result == Outcome.Win, "the OP02 route reaches a win");
+    }
+
+    private static void CheckAdvance(OperationMenu menu, int expectedIndex)
+    {
+        Mission game = menu.Game;
+        int revision = game.Revision;
+        Check(menu.CanAdvance && menu.Advance(), "an eligible gameplay win advances to the next operation");
+        Check(!menu.AtStart && !menu.AtSelector && menu.SelectedIndex == expectedIndex
+            && ReferenceEquals(menu.Game, game) && game.Revision == revision + 1,
+            "advance stays in gameplay and updates the cursor and original revision once");
+        Check(game.Result == Outcome.Active && game.Current == Actor.Lucid && game.Charge == 1
+            && game.Selected == Move.None && game.Target == Actor.None && game.BlockedOpener == Move.None
+            && game.History.Count == 0 && game.SampleCount == 0 && game.RecentOpeners.Count == 0 && !game.Training
+            && game.DisplayOrder.SequenceEqual(new[] { Actor.Lucid, Actor.Aria, Actor.Warden, Actor.Raven }),
+            "advance opens the destination with its initial order and no prior history, lock, or training samples");
+        Check(!game.Confirm() && !game.Commit(Move.Pass, revision) && game.Revision == revision + 1,
+            "advance rejects old previews and stale commit revisions");
+        CheckDeniedAdvance(menu);
+    }
+
+    private static void CheckDeniedAdvance(OperationMenu menu)
+    {
+        Mission game = menu.Game;
+        var before = (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
+            game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
+            game.BlockedOpener, game.RecentOpeners, game.SampleCount);
+        Check(!menu.CanAdvance && !menu.Advance(), "an ineligible screen or mission cannot advance");
+        Check(before == (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
+            game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
+            game.BlockedOpener, game.RecentOpeners, game.SampleCount),
+            "refusing advance preserves the screen, cursor, and mission state");
     }
 
     private static OperationMenu Launch(int index)

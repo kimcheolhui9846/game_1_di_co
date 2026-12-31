@@ -17,6 +17,16 @@ namespace Reorder
         public bool AtSelector => screen == Screen.Selector;
         public int SelectedIndex { get; private set; } = NormalIndex;
         public bool CanReturn => screen == Screen.Gameplay && (Game.History.Count == 0 || Game.Result != Outcome.Active);
+        internal bool CanAdvance => screen == Screen.Gameplay && Game.CanAdvanceOperation;
+
+        internal bool Advance()
+        {
+            if (screen != Screen.Gameplay || !Game.AdvanceOperation())
+                return false;
+
+            SelectedIndex = Game.ThirdOperation ? ThirdOperationIndex : SecondOperationIndex;
+            return true;
+        }
 
         public bool Start()
         {

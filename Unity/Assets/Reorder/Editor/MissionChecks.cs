@@ -30,6 +30,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check operation ratings")]
         public static void RunRatings() => Start(ExerciseRatings);
 
+        [MenuItem("REORDER/Check operation flow")]
+        public static void RunContinuation() => Start(ExerciseContinuation);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -75,6 +78,57 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseContinuation(MissionView view)
+        {
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2;
+            void Play(params KeyCode[] choices)
+            {
+                foreach (var key in choices) { Key(key); Key(KeyCode.Return); }
+            }
+            var game = view.Game;
+            yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Return); Key(KeyCode.F);
+            Play(KeyCode.Alpha3, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.Result == Outcome.Loss && !game.SecondOperation, "no advance during play or on failure");
+            Key(KeyCode.R); Play(one, one, one);
+            yield return null;
+            Check(game.Result == Outcome.Win && view.LastGrade == "A", "wait for explicit continuation");
+            int won = game.Revision;
+            Key(KeyCode.S); Key(KeyCode.F); Key(KeyCode.Escape);
+            Click(view, 1620, 875, 2);
+            yield return null;
+            Check(game.Revision == won && !view.SettingsOpen, "settings and double click do not advance");
+            view.SendMessage("OnApplicationFocus", false);
+            Key(KeyCode.F); Click(view, 1620, 875);
+            yield return null;
+            Check(game.Revision == won, "unfocused continuation blocked");
+            view.SendMessage("OnApplicationFocus", true);
+            Send(KeyCode.F, EventType.KeyDown);
+            yield return null;
+            Check(game.Revision == won + 1 && game.ShieldUp && game.History.Count == 0, "F starts operation 02");
+            Play(one, two, two, two, one, one);
+            Send(KeyCode.F, EventType.KeyDown);
+            Send(KeyCode.F, EventType.KeyUp);
+            yield return null;
+            Check(game.Result == Outcome.Win && game.SecondOperation, "held F cannot skip the next result");
+            Click(view, 1620, 875); Click(view, 1620, 875, 2);
+            yield return null;
+            Check(game.ThirdOperation && game.Selected == Move.None && game.History.Count == 0,
+                "pointer starts operation 03 exactly once");
+            Play(two, two, one, one, two, one); Key(KeyCode.F); Key(KeyCode.N);
+            yield return null;
+            Check(game.ThirdOperation && game.Result == Outcome.Win && view.BestGrade(0) == "A" &&
+                view.BestGrade(1) == "S" && view.BestGrade(3) == "S", "final win includes latest grades");
+            Key(KeyCode.R); Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 3, "retry and return target the destination");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return); Play(two, one, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.Training && game.Result == Outcome.Win, "training has no continuation");
+            Debug.Log("PASS REORDER flow: keyboard, pointer, held input, guards, bests and retry.");
         }
 
         static IEnumerator ExerciseRatings(MissionView view)
