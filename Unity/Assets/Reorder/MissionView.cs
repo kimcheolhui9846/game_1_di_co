@@ -34,6 +34,12 @@ namespace Reorder
         public bool AtSelector => menu.AtSelector;
         public int TitleSelection => menu.SelectedIndex;
         FirstPlayGuide guide;
+        int lastHintFrame = -1;
+        bool ShowGuideButton => guide.Available || guide.TacticalAvailable;
+        bool HideAdvice => guide.TacticalAvailable && !guide.TacticalEnabled;
+        string GuideAction => guide.TacticalAvailable
+            ? guide.TacticalEnabled ? "힌트 끄기" : "힌트 켜기"
+            : guide.Enabled ? "안내 끄기" : "안내 켜기";
         public int GuideStep => guide.Step;
         public bool GuideWarning => guide.Warning;
         public Rect GuideBounds => Pixel(GuideBox);
@@ -101,6 +107,10 @@ namespace Reorder
         public int LastRetries => ratings.LastRetries;
         public int LastCommands => ratings.LastCommands;
         public bool PreviewTransmission => WillTransmit;
+        public bool HintsHidden => HideAdvice;
+        public string HintPhase => PhaseText();
+        public string HintText => Hint();
+        public string HintDetail(Move move) => CardDetail(move);
 #endif
 
         static int ReadProgress(string key)
@@ -206,6 +216,17 @@ namespace Reorder
             sounds.Resume();
         }
 
+        void ToggleGuide()
+        {
+            if (guide.Available) guide.Toggle();
+            else if (guide.TacticalAvailable && !lostFocus && lastHintFrame != Time.frameCount)
+            {
+                // H and a button release can arrive during the same frame.
+                lastHintFrame = Time.frameCount;
+                guide.ToggleTactical();
+            }
+        }
+
         void Keyboard(Event e)
         {
             if (e.type == EventType.KeyUp) { held.Remove(e.keyCode); return; }
@@ -241,7 +262,7 @@ namespace Reorder
                 else if (enter) ChangeScreen(menu.Launch());
             }
             else if (key == KeyCode.M) ChangeScreen(menu.ReturnToMenu());
-            else if (key == KeyCode.H) guide.Toggle();
+            else if (key == KeyCode.H) ToggleGuide();
             else if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
             else if (key == KeyCode.N) AfterSwitch(Game.SwitchOperation());
             else if (Game.Result != Outcome.Active)
@@ -344,16 +365,16 @@ namespace Reorder
                 if (Button(RetryButton, "재도전")) Retry();
                 return;
             }
-            if (guide.Available)
+            if (ShowGuideButton)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1 && GuideBounds.Contains(e.mousePosition))
                 {
                     e.Use();
                     return;
                 }
-                if (Button(GuideBox, guide.Enabled ? "안내 끄기" : "안내 켜기"))
+                if (Button(GuideBox, GuideAction))
                 {
-                    guide.Toggle();
+                    ToggleGuide();
                     return;
                 }
             }
@@ -421,10 +442,7 @@ namespace Reorder
                 var round = new Rect(709, 23, 156, 49);
                 Slab(round, first ? Alarm : Highlight, phase, 8);
                 Label(first ? "1라운드" : "2라운드", round, 24, phase, Center);
-                Label(Game.Result == Outcome.Win ? "구조 완료" : Game.Result == Outcome.Loss ? "격리문 폐쇄"
-                    : Game.FourthOperation ? first ? "감시를 피해 관측" : "통신 차단 후 제압"
-                    : Game.ThirdOperation ? first ? "선제 공격 후 관측" : "약점 공격 후 제압"
-                    : Game.ShieldUp ? "연속 공격으로 돌파" : "약점 관측 후 제압", ModeBox, 25, Paper, Center);
+                Label(PhaseText(), ModeBox, 25, Paper, Center);
             }
             else if (Game.CanSwitchOperation)
                 Label("폐쇄 전에 생존자를 구조하세요", new Rect(530, 15, 392, 65), 25, Paper);
@@ -491,6 +509,41 @@ namespace Reorder
         string CounterLabel => Game.Training ? "지연 저항" :
             Game.BlockedOpener == Move.Delay ? "지연 차단" : "우회 차단";
 
+        string PhaseText()
+        {
+            if (Game.Result == Outcome.Win) return "구조 완료";
+            if (Game.Result == Outcome.Loss) return "격리문 폐쇄";
+            if (Game.FourthOperation)
+                return Game.FourthFinalRound ? HideAdvice ? "통신 포착" : "통신 차단 후 제압"
+                    : HideAdvice ? "감시 중" : "감시를 피해 관측";
+            if (Game.ThirdOperation)
+                return Game.ThirdFinalRound ? HideAdvice ? "약점 포착" : "약점 공격 후 제압"
+                    : HideAdvice ? "약점 은폐" : "선제 공격 후 관측";
+            return Game.ShieldUp ? HideAdvice ? "방어막 작동" : "연속 공격으로 돌파"
+                : HideAdvice ? "방어막 해제" : "약점 관측 후 제압";
+        }
+
+        string CardDetail(Move move)
+        {
+            if (move == Game.BlockedOpener) return "워든의 " + CounterLabel;
+            if (move == Move.Suppress && Locked)
+            {
+                if (HideAdvice) return "사용 불가";
+                if (Game.FourthOperation) return Game.FourthFinalRound ? "통신 장치 타격 필요" : "2라운드에 사용";
+                if (Game.ThirdOperation) return Game.ThirdFinalRound ? "약점 타격 필요" : "2라운드에 사용";
+                return Game.ShieldUp ? "방어막 해제 필요" : "약점 관측 필요";
+            }
+            if (!HideAdvice) return Detail(move);
+            return move switch
+            {
+                Move.Bypass when Game.ThirdOperation => "레이븐 두 칸 앞으로",
+                Move.Observe => "대상 관측",
+                Move.Attack => "직접 공격",
+                Move.Suppress => "폐쇄 취소",
+                _ => Details[(int)move]
+            };
+        }
+
         string Detail(Move move)
         {
             if (SilentOpening)
@@ -518,6 +571,12 @@ namespace Reorder
 
         string Hint()
         {
+            if (HideAdvice)
+            {
+                if (counterRejected) return CounterLabel;
+                return Game.Selected == Move.None ? "명령을 선택하세요."
+                    : $"{Titles[(int)Game.Selected]}     ·     Enter 확정     Esc 취소";
+            }
             if (Game.FourthOperation) return SilentHint();
             if (Game.ThirdOperation) return InfiltrationHint();
             if (counterRejected) return Game.Training ? "워든이 지연에 저항했습니다. 다른 명령을 선택하세요."
@@ -621,12 +680,12 @@ namespace Reorder
 
         void CommandHint()
         {
-            if (guide.Available)
+            if (ShowGuideButton)
             {
                 bool hover = Hover(GuideBox);
                 Slab(GuideBox, hover ? Highlight : Panel, hover ? Mint : Rule, 9);
-                Label(guide.Enabled ? "안내 끄기   [ H ]" : "안내 켜기   [ H ]", GuideBox, 22, Mint, Center);
-                if (guide.Enabled)
+                Label(GuideAction + "   [ H ]", GuideBox, 22, Mint, Center);
+                if (guide.Available && guide.Enabled)
                 {
                     Color tint = guide.Warning ? Danger : Mint;
                     var badge = new Rect(356, 822, 170, 48);
@@ -640,7 +699,7 @@ namespace Reorder
             bool trainingStart = Game.Training && Game.Current == Actor.Lucid;
             if (trainingStart) TrainingHistory();
             int left = trainingStart ? 870 : 356;
-            int right = guide.Available ? 1596 : 1856;
+            int right = ShowGuideButton ? 1596 : 1856;
             Label(Hint(), new Rect(left, 822, right - left, 49), 24,
                 Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
         }
@@ -669,12 +728,7 @@ namespace Reorder
                 Label(locked ? "잠김" : Costs[id], new Rect(r.x + 78, r.y + 15, r.width - 101, 42),
                     21, locked ? Danger : selected ? Mint : Muted, Right);
                 Label(Titles[id], new Rect(r.x + 19, r.y + 53, r.width - 35, 52), 32, tint);
-                string detail = resisted ? "워든의 " + CounterLabel : locked && Game.FourthOperation
-                    ? Game.FourthFinalRound ? "통신 장치 타격 필요" : "2라운드에 사용"
-                    : locked && Game.ThirdOperation
-                    ? Game.ThirdFinalRound ? "약점 타격 필요" : "2라운드에 사용" : locked
-                    ? Game.ShieldUp ? "방어막 해제 필요" : "약점 관측 필요" : Detail(move);
-                Label(detail, new Rect(r.x + 22, r.y + 103, r.width - 32, 41), 22, Muted);
+                Label(CardDetail(move), new Rect(r.x + 22, r.y + 103, r.width - 32, 41), 22, Muted);
             }
             CommandFace(CancelBox, "취소", "ESC", false);
             CommandFace(ConfirmBox, "명령 확정", "ENTER", true);

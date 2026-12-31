@@ -36,6 +36,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check operation flow")]
         public static void RunContinuation() => Start(ExerciseContinuation);
 
+        [MenuItem("REORDER/Check tactical hints")]
+        public static void RunHints() => Start(ExerciseHints);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -81,6 +84,96 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseHints(MissionView view)
+        {
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            var game = view.Game;
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var move in moves) { Key(move); Key(KeyCode.Return); }
+            }
+            void Phase(string expected)
+            {
+                Check(view.HintsHidden && view.HintPhase == expected && view.HintText == "명령을 선택하세요.",
+                    "neutral phase " + expected);
+            }
+            yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Return); Play(one, one, one); Key(KeyCode.F); Key(one);
+            yield return null;
+            Check(game.SecondOperation && !view.HintsHidden && game.Target == Actor.Warden, "independent after tutorial");
+            string original = view.HintText;
+            int revision = game.Revision;
+            Send(KeyCode.H, EventType.KeyDown); Send(KeyCode.H, EventType.KeyDown);
+            Click(view, 1740, 846);
+            yield return null;
+            Check(view.HintsHidden && view.HintText.Contains("지연 명령") && view.HintText != original &&
+                game.Revision == revision && game.Charge == 1 && game.DisplayOrder[3] == Actor.Warden &&
+                view.HintDetail(Move.Delay) == "워든 한 칸 뒤로", "one toggle preserves delay");
+            Send(KeyCode.H, EventType.KeyUp);
+            Click(view, 1740, 846); Click(view, 1740, 846, 2);
+            yield return null;
+            Check(!view.HintsHidden && view.HintText == original, "click restores live preview once");
+            Pointer(view, EventType.MouseDown, 1740, 846); Pointer(view, EventType.MouseUp, 10, 10);
+            Key(KeyCode.S); Key(KeyCode.H); Click(view, 1740, 846); Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.HintsHidden && game.Selected == Move.Delay, "drag and pause preserve hints");
+            view.SendMessage("OnApplicationFocus", false);
+            Key(KeyCode.H); Click(view, 1740, 846);
+            yield return null;
+            Check(!view.HintsHidden, "unfocused input ignored");
+            view.SendMessage("OnApplicationFocus", true);
+            Key(KeyCode.Escape); Send(KeyCode.H, EventType.KeyDown);
+            yield return null;
+            Phase("방어막 작동");
+            Play(one, two, two);
+            yield return null;
+            Phase("방어막 해제");
+            Key(one);
+            yield return null;
+            Check(view.HintText == "지연 차단" && game.Charge == 1, "blocked delay stays visible");
+            Play(two, one, one); Key(KeyCode.F); Send(KeyCode.H, EventType.KeyDown);
+            yield return null;
+            Phase("약점 은폐");
+            Key(two);
+            yield return null;
+            Check(game.DisplayOrder[1] == Actor.Raven && view.HintDetail(Move.Bypass) == "레이븐 두 칸 앞으로",
+                "OP03 two-slot movement");
+            Key(KeyCode.Return); Play(two, one);
+            yield return null;
+            Phase("약점 포착");
+            Check(view.HintDetail(Move.Bypass) == "워든의 우회 차단", "blocked bypass");
+            Play(one, two, one); Key(KeyCode.F);
+            yield return null;
+            Phase("감시 중");
+            Check(view.HintDetail(Move.Pass) == "순서 유지", "no silent opener advice");
+            Play(pass); Key(one);
+            yield return null;
+            Check(view.PreviewTransmission && view.HintDetail(Move.Observe) == "대상 관측", "factual forecast");
+            Key(KeyCode.Return);
+            yield return null;
+            Phase("통신 포착");
+            Key(two);
+            yield return null;
+            Check(game.DisplayOrder[2] == Actor.Raven && view.HintDetail(Move.Bypass) == "레이븐 한 칸 앞으로",
+                "OP04 one-slot movement");
+            Key(KeyCode.Return); Play(two, one);
+            yield return null;
+            Check(!view.HintsHidden && view.LastGrade == "S" && view.LastCommands == 5 && view.BestGrade(4) == "S",
+                "unassisted result");
+            Key(KeyCode.R); Send(KeyCode.H, EventType.KeyDown); Key(KeyCode.M); Key(KeyCode.Return);
+            Send(KeyCode.H, EventType.KeyDown); Send(KeyCode.H, EventType.KeyUp);
+            yield return null;
+            Phase("감시 중");
+            Key(KeyCode.H);
+            yield return null;
+            Check(!view.HintsHidden && view.HintDetail(Move.Pass) == "감시를 피합니다", "restore OP04 hints");
+            Play(pass, one, two, two, one);
+            yield return null;
+            Check(game.Result == Outcome.Win && view.LastGrade == "S" && view.LastCommands == 5 &&
+                view.BestGrade(4) == "S", "matching assisted result");
+            Debug.Log("PASS REORDER hints: six phases, preview, held keys, pointer, focus, settings and grades.");
         }
 
         static IEnumerator ExerciseContinuation(MissionView view)
