@@ -490,10 +490,10 @@ namespace Reorder
             Box(357, 28, 2, 41, Rule);
             Label(Game.Training ? "적응 훈련" : OperationCode,
                 new Rect(386, 20, 136, 56), 26, Mint);
-            if (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation)
+            if (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation)
             {
                 bool first = FirstRoundLength == 0;
-                Label(Game.FourthOperation ? "무음 잠입" : Game.ThirdOperation ? "역순 침투" : "이중 봉쇄",
+                Label(Game.FifthOperation ? "잔상 추적" : Game.FourthOperation ? "무음 잠입" : Game.ThirdOperation ? "역순 침투" : "이중 봉쇄",
                     new Rect(530, 15, 186, 65), 31, Paper);
                 Color phase = first ? Danger : Mint;
                 var round = new Rect(709, 23, 156, 49);
@@ -549,7 +549,7 @@ namespace Reorder
                 Label(Name(actor), new Rect(x + 111, 97, 133, 87), 31, Paper);
                 string hint = "";
                 if (monitoring) hint = WillTransmit ? "통신 예정" : "감시 중";
-                else if (moved) hint = hazard ? "폐쇄   3 → 4" : Game.ThirdOperation ? "2 ← 4" : "3 ← 4";
+                else if (moved) hint = hazard ? "폐쇄   3 → 4" : Game.ThirdOperation || Game.FifthOperation ? "2 ← 4" : "3 ← 4";
                 else if (turn) hint = "현재 차례";
                 else if (hazard) hint = Game.Result == Outcome.Loss ? "▲  폐쇄" : "▲  폐쇄 예정";
                 else if (actor == Actor.Warden) hint = "폐쇄 취소";
@@ -563,10 +563,10 @@ namespace Reorder
             }
         }
 
-        string OperationCode => Game.FourthOperation ? "OP. 04" : Game.ThirdOperation ? "OP. 03"
+        string OperationCode => Game.FifthOperation ? "OP. 05" : Game.FourthOperation ? "OP. 04" : Game.ThirdOperation ? "OP. 03"
             : Game.SecondOperation ? "OP. 02" : "OP. 01";
         int FirstRoundLength => Game.FourthFinalRound ? 2
-            : Game.ThirdFinalRound || (Game.SecondOperation && !Game.ShieldUp) ? 3 : 0;
+            : Game.FifthFinalRound || Game.ThirdFinalRound || (Game.SecondOperation && !Game.ShieldUp) ? 3 : 0;
         bool SilentOpening => Game.FourthOperation && !Game.FourthFinalRound && Game.Result == Outcome.Active;
         bool Alerted => Game.Target != Actor.None || Game.Selected == Move.Attack ||
             (Game.History.Count > 0 && Game.History[0] != Move.Pass);
@@ -579,6 +579,8 @@ namespace Reorder
         {
             if (Game.Result == Outcome.Win) return "구조 완료";
             if (Game.Result == Outcome.Loss) return "격리문 폐쇄";
+            if (Game.FifthOperation) return !Game.FifthFinalRound ? DecoyIdentified ? "가짜 표적 식별" : "가짜 표적"
+                : Game.MarkActive ? "표식 유지" : "표식 소멸";
             if (Game.FourthOperation)
                 return Game.FourthFinalRound ? HideAdvice ? "통신 포착" : "통신 차단 후 제압"
                     : HideAdvice ? "감시 중" : "감시를 피해 관측";
@@ -592,6 +594,7 @@ namespace Reorder
         string CardDetail(Move move)
         {
             if (move == Game.BlockedOpener) return "워든의 " + CounterLabel;
+            if (Game.FifthOperation) return DecoyDetail(move);
             if (move == Move.Suppress && Locked)
             {
                 if (HideAdvice) return "사용 불가";
@@ -635,8 +638,63 @@ namespace Reorder
             return Details[(int)move];
         }
 
+        bool DecoyIdentified => Game.FifthOperation && !Game.FifthFinalRound && Game.Current == Actor.Raven &&
+            Game.History.Count == 2 && Game.History[1] == Move.Observe;
+
+        string DecoyDetail(Move move)
+        {
+            if (move == Move.Bypass) return "레이븐 두 칸 앞으로";
+            if (move == Move.Suppress) return Game.CanSuppress ? "폐쇄 명령 취소" : "가짜 표적 · 제압 불가";
+            if (move == Move.Delay || move == Move.Pass) return Details[(int)move];
+            if (Game.MarkActive) return "행동 시 표식 소멸";
+            if (Game.FifthFinalRound) return "표식 소멸";
+            if (move == Move.Observe) return "가짜 표적 식별";
+            return DecoyIdentified ? "가짜 표적 제거" : "표적 미식별";
+        }
+
+        string DecoyHint()
+        {
+            if (counterRejected) return "워든의 지연 차단";
+            if (Game.FifthFinalRound)
+            {
+                if (!Game.MarkActive) return "표식이 소멸했습니다. 다시 관측해도 복구되지 않습니다.";
+                if (Game.Selected == Move.Pass) return "아리아가 다음 차례입니다. 행동을 확정하면 표식이 소멸합니다.";
+                if (Game.Selected == Move.Bypass) return "레이븐이 먼저 행동합니다. 워든의 표식이 유지됩니다.";
+                if (Game.Selected == Move.Suppress) return "제압 시 워든의 폐쇄 명령이 취소됩니다.";
+                if (Game.Current == Actor.Aria) return "아리아가 행동하면 표식이 소멸하고 워든이 문을 닫습니다.";
+                if (Game.Selected == Move.Attack) return "일반 공격을 확정하면 표식이 소멸합니다.";
+                if (HideAdvice) return "아리아가 행동하거나 레이븐이 일반 공격을 하면 표식이 사라집니다.";
+                return Game.Current == Actor.Lucid ? "우회로 레이븐을 아리아보다 먼저 보내세요."
+                    : "표식이 남아 있습니다. 지금 워든을 제압하세요.";
+            }
+            if (DecoyIdentified)
+                return Game.Selected == Move.Attack || HideAdvice ? "가짜 표적을 제거하면 2라운드까지 워든의 표식이 유지됩니다."
+                    : "가짜 표적은 제압할 수 없습니다. 일반 공격으로 걷어 내세요.";
+            if (Game.Current == Actor.Raven) return "가짜 표적을 식별하지 못해 제압할 수 없습니다.";
+            if (Game.Current == Actor.Aria && Game.Order[2] == Actor.Warden)
+                return "아리아가 행동한 뒤 워든이 격리문을 닫습니다.";
+            if (Game.Selected == Move.Bypass) return "레이븐이 아리아의 관측보다 먼저 행동합니다.";
+            if (Game.Selected == Move.Pass) return "워든이 레이븐보다 먼저 행동합니다.";
+            if (Game.Selected == Move.Attack) return "관측하지 않고 공격하면 가짜 표적이 남습니다.";
+            if (Game.Selected == Move.Observe) return "가짜 표적의 위치가 드러납니다.";
+            if (HideAdvice) return "가짜 표적이 워든을 가리고 있습니다.";
+            return Game.Current == Actor.Lucid ? "워든을 지연해 아리아 다음에 레이븐이 행동하도록 하세요."
+                : "아리아의 약점 관측으로 가짜 표적을 찾으세요.";
+        }
+
+        string DecoyFailure()
+        {
+            if (Game.FifthFinalRound)
+                return Game.History[3] == Move.Pass ? "아리아가 먼저 행동해 워든의 표식이 사라졌습니다."
+                    : "레이븐의 일반 공격으로 워든의 표식이 사라졌습니다.";
+            if (Game.History[0] == Move.Pass) return "레이븐의 차례가 오기 전에 워든이 문을 닫았습니다.";
+            return Game.History[0] == Move.Bypass ? "레이븐이 가짜 표적을 식별하기 전에 공격했습니다."
+                : "아리아가 관측하지 않아 가짜 표적이 남았습니다.";
+        }
+
         string Hint()
         {
+            if (Game.FifthOperation) return DecoyHint();
             if (HideAdvice)
             {
                 if (counterRejected) return CounterLabel;
@@ -766,8 +824,10 @@ namespace Reorder
             if (trainingStart) TrainingHistory();
             int left = trainingStart ? 870 : 356;
             int right = ShowGuideButton ? 1596 : 1856;
+            bool expires = Game.MarkActive && (Game.Current == Actor.Aria || Game.Selected == Move.Pass ||
+                Game.Selected == Move.Attack);
             Label(Hint(), new Rect(left, 822, right - left, 49), 24,
-                Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
+                expires ? Danger : Game.Selected != Move.None ? Mint : (Locked && !Game.ShieldUp) || counterRejected ? Danger : Paper);
         }
 
         void Commands()
@@ -816,6 +876,7 @@ namespace Reorder
             Color tint = win ? Mint : Danger;
             int start = FirstRoundLength;
             string why = win ? "레이븐이 워든을 제압해 격리문이 열렸습니다."
+                : Game.FifthOperation ? DecoyFailure()
                 : Game.FourthOperation && !Game.FourthFinalRound ? Game.History[0] == Move.Pass
                     ? "아리아의 공격이 발각돼 워든이 문을 닫았습니다." : "순서 조작이 발각돼 워든이 문을 닫았습니다."
                 : Game.History[start] == Move.Pass ? "워든이 레이븐보다 먼저 격리문을 닫았습니다."
@@ -846,11 +907,18 @@ namespace Reorder
                 Label($"재도전 {ratings.LastRetries}회   ·   명령 {ratings.LastCommands}개",
                     new Rect(100, 951, 340, 52), 24, Muted);
             }
-            if (win && Game.ThirdOperation)
+            if (win && (Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation))
             {
                 Label(why, new Rect(453, 822, 925, 62), 31, Paper);
-                Label($"작전별 최고     01  {BestMark(0)}      02  {BestMark(1)}      03  {BestMark(OperationMenu.ThirdOperationIndex)}",
-                    new Rect(453, 883, 925, 48), 24, Mint);
+                Label("작전별 최고", new Rect(453, 883, 165, 48), 24, Mint);
+                int last = Game.FifthOperation ? OperationMenu.FifthOperationIndex :
+                    Game.FourthOperation ? OperationMenu.FourthOperationIndex : OperationMenu.ThirdOperationIndex;
+                for (int i = 0; i <= last; i++)
+                {
+                    int slot = OperationMenu.RecordSlot(i);
+                    if (slot < 0) continue;
+                    Label($"{slot + 1:00}  {BestMark(i)}", new Rect(640 + slot * 142, 883, 138, 48), 24, Mint);
+                }
             }
             else Label(why, new Rect(453, 859, 925, 84), 31, Paper);
             if (firstRound == null) Label(record, new Rect(453, 951, 925, 54), 24, Muted);
@@ -862,16 +930,8 @@ namespace Reorder
             if (menu.CanAdvance)
             {
                 Slab(NextBox, Hover(NextBox) ? Paper : Mint, Mint);
-                Label(Game.ThirdOperation ? "다음 작전 04    [ F ]" : Game.SecondOperation ? "다음 작전 03    [ F ]" : "다음 작전 02    [ F ]",
+                Label(Game.FourthOperation ? "다음 작전 05    [ F ]" : Game.ThirdOperation ? "다음 작전 04    [ F ]" : Game.SecondOperation ? "다음 작전 03    [ F ]" : "다음 작전 02    [ F ]",
                     NextBox, 30, Night, Center);
-            }
-            else if (win && Game.FourthOperation)
-            {
-                Label("작전별 최고", new Rect(1400, 831, 420, 40), 23, Muted, Center);
-                Label("01  " + BestMark(0), new Rect(1400, 873, 105, 52), 23, Mint, Center);
-                Label("02  " + BestMark(1), new Rect(1505, 873, 105, 52), 23, Mint, Center);
-                Label("03  " + BestMark(OperationMenu.ThirdOperationIndex), new Rect(1610, 873, 105, 52), 23, Mint, Center);
-                Label("04  " + BestMark(OperationMenu.FourthOperationIndex), new Rect(1715, 873, 105, 52), 23, Mint, Center);
             }
             Rect retry = RetryButton;
             if (menu.CanAdvance)

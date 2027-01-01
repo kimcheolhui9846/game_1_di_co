@@ -17,6 +17,7 @@ namespace Reorder
             var before = step.Before;
             var after = step.After;
             if (after.Result == Outcome.Win) return "레이븐이 워든을 제압해 격리문이 열렸습니다.";
+            if (game.FifthOperation) return ExplainDecoy(step);
             if (after.Result == Outcome.Loss)
             {
                 if (game.FourthOperation && before.Round == 1)
@@ -50,6 +51,30 @@ namespace Reorder
                 : "워든이 공격을 막았습니다.";
         }
 
+        static string ExplainDecoy(ReviewStep step)
+        {
+            var before = step.Before;
+            var after = step.After;
+            if (after.Round != before.Round) return "가짜 표적 제거   ·   2라운드 진입   ·   워든 표식 유지   ·   지연 차단";
+            if (before.MarkActive && !after.MarkActive)
+                return before.Current == Actor.Raven ? "레이븐의 일반 공격으로 표식이 소멸했습니다."
+                    : "아리아가 행동해 표식이 소멸하고 워든이 격리문을 닫았습니다.";
+            if (after.Result == Outcome.Loss)
+            {
+                if (before.Round == 2) return "표식이 사라진 뒤 워든이 격리문을 닫았습니다.";
+                if (before.Order[2] == Actor.Warden) return "레이븐의 차례가 오기 전에 워든이 격리문을 닫았습니다.";
+                return before.Current == Actor.Aria ? "레이븐이 관측보다 먼저 공격해 가짜 표적이 남았습니다. 격리문이 닫혔습니다."
+                    : "관측 없이 공격해 가짜 표적이 남았습니다. 격리문이 닫혔습니다.";
+            }
+            if (before.Round == 2) return step.Move == Move.Bypass
+                ? "레이븐이 아리아를 앞질렀습니다. 워든의 표식이 남아 있습니다."
+                : "아리아가 다음 차례입니다. 행동을 확정하면 표식이 사라집니다.";
+            if (step.Move == Move.Delay) return "워든의 차례가 밀려 아리아 다음에 레이븐이 행동합니다.";
+            if (step.Move == Move.Bypass) return "레이븐이 가짜 표적을 식별하기 전에 행동합니다.";
+            if (step.Move == Move.Pass) return "순서가 유지돼 워든이 레이븐보다 먼저 행동합니다.";
+            return step.Move == Move.Observe ? "아리아가 가짜 표적을 식별했습니다." : "가짜 표적을 식별하지 못한 채 공격했습니다.";
+        }
+
         static string LockName(Move move) => move == Move.Delay ? "지연 차단" : "우회 차단";
 
         internal static void Paint(Mission game, int index, string move)
@@ -61,7 +86,7 @@ namespace Reorder
             Slab(new Rect(240, 116, 1440, 848), Night, Rule, 26);
             Box(304, 116, 132, 6, Mint);
             Label("전투 복기", new Rect(304, 158, 270, 66), 44, Paper);
-            string operation = game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
+            string operation = game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
                 : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
             Label(operation, new Rect(546, 165, 440, 56), 28, Muted);
             for (int i = 0; i < count; i++)
@@ -102,7 +127,7 @@ namespace Reorder
                 if (active) tag = terminal ? state.Result == Outcome.Win ? "폐쇄 취소" : "격리문 폐쇄"
                     : before ? "행동" : "다음 차례";
                 else if (actor == Actor.Warden && state.BlockedOpener != Move.None)
-                    tag = LockName(state.BlockedOpener);
+                    tag = state.MarkActive ? "표식 유지 · 지연 차단" : LockName(state.BlockedOpener);
                 Label(tag, new Rect(x + 15, y + 68, 234, 44), 23, active ? tint : Danger, Center);
             }
         }

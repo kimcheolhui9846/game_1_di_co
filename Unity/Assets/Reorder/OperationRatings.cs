@@ -10,7 +10,7 @@ namespace Reorder
     {
         private const int MaxRetries = 999;
         private static readonly string[] Keys =
-            { "REORDER.v1.op01.best", "REORDER.v1.op02.best", "REORDER.v1.op03.best", "REORDER.v1.op04.best" };
+            { "REORDER.v1.op01.best", "REORDER.v1.op02.best", "REORDER.v1.op03.best", "REORDER.v1.op04.best", "REORDER.v1.op05.best" };
 
         private readonly Grade[] best = new Grade[Keys.Length];
         private readonly Grade[] persisted = new Grade[Keys.Length];

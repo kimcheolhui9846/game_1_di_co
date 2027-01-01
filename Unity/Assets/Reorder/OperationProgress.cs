@@ -5,7 +5,7 @@ namespace Reorder
     internal sealed class OperationProgress
     {
         private static readonly string[] Keys =
-            { "REORDER.v1.op01.complete", "REORDER.v1.op02.complete", "REORDER.v1.op03.complete", "REORDER.v1.op04.complete" };
+            { "REORDER.v1.op01.complete", "REORDER.v1.op02.complete", "REORDER.v1.op03.complete", "REORDER.v1.op04.complete", "REORDER.v1.op05.complete" };
         private readonly bool[] completed = new bool[Keys.Length];
         private readonly bool[] persisted = new bool[Keys.Length];
         private readonly Func<string, bool> save;

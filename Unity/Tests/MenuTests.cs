@@ -36,11 +36,14 @@ internal static class MenuTests
 
         Check(menu.Start() && !menu.AtStart && menu.AtSelector, "Start opens the selector");
         Check(!menu.Start() && !menu.ReturnToMenu() && !menu.CanReturn, "selector guards Start and Return");
-        Check(!menu.Select(-1) && !menu.Select(5) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(!menu.Select(-1) && !menu.Select(6) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(menu.Select(5) && menu.SelectedIndex == 5 && menu.Select(0), "key 6 selects OP05");
+        Check(Enumerable.Range(0, 6).Select(OperationMenu.RecordSlot).SequenceEqual(new[] { 0, 1, -1, 2, 3, 4 }),
+            "key 3 remains training and key 6 has the fifth save slot");
         menu.Step(-1);
-        Check(menu.SelectedIndex == OperationMenu.FourthOperationIndex, "previous wraps from OP01 to OP04");
+        Check(menu.SelectedIndex == 5, "previous wraps from OP01 to OP05");
         menu.Step(1);
-        Check(menu.SelectedIndex == 0, "next wraps from OP04 to OP01");
+        Check(menu.SelectedIndex == 0, "next wraps from OP05 to OP01");
         Check(menu.Select(1) && menu.Back() && menu.AtStart && !menu.AtSelector,
             "Back returns from the selector to Start");
         Check(menu.Start() && menu.SelectedIndex == 1 && menu.Game.Revision == 0,
@@ -269,9 +272,25 @@ internal static class MenuTests
         Check(game.FourthOperation && !game.FourthFinalRound && !game.ThirdOperation
             && !game.ThirdFinalRound && !game.SecondOperation, "OP03 win advances to OP04 round one");
         Play(game, Move.Pass, Move.Observe, Move.Bypass, Move.Attack, Move.Suppress);
-        Check(game.Result == Outcome.Win, "OP04 ends the campaign at a win");
+        CheckAdvance(menu, OperationMenu.FifthOperationIndex);
+        Check(game.FifthOperation && !game.FifthFinalRound && !game.FourthOperation && !game.MarkActive,
+            "OP04 win advances to OP05 without a mark");
+        Play(game, Move.Delay, Move.Observe, Move.Attack);
+        CheckDeniedReturn(menu, 5, Move.None, Move.Delay, Move.Observe, Move.Attack);
         CheckDeniedAdvance(menu);
-        CheckReturn(menu, OperationMenu.FourthOperationIndex);
+        Play(game, Move.Bypass, Move.Suppress);
+        Check(game.Result == Outcome.Win, "OP05 ends the campaign at a win");
+        CheckDeniedAdvance(menu);
+        CheckReturn(menu, 5);
+        Check(menu.Launch() && game.FifthOperation && game.Pick(Move.Bypass), "direct OP05 preview");
+        CheckReturn(menu, 5);
+        Check(menu.Launch(), "re-enter OP05");
+        Play(game, Move.Pass, Move.Observe);
+        Check(game.Result == Outcome.Loss, "OP05 loss");
+        CheckDeniedAdvance(menu);
+        game.Restart();
+        Check(game.FifthOperation && game.History.Count == 0 && !game.MarkActive, "retry stays on OP05");
+        CheckReturn(menu, 5);
     }
 
     private static void AdvancePreservesDestinationRatings()
@@ -350,11 +369,13 @@ internal static class MenuTests
         Mission game = menu.Game;
         var before = (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
             game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
-            game.FourthOperation, game.FourthFinalRound, game.BlockedOpener, game.RecentOpeners, game.SampleCount);
+            game.FourthOperation, game.FourthFinalRound, game.FifthOperation, game.FifthFinalRound, game.MarkActive,
+            game.BlockedOpener, game.RecentOpeners, game.SampleCount);
         Check(!menu.CanAdvance && !menu.Advance(), "an ineligible screen or mission cannot advance");
         Check(before == (menu.AtStart, menu.AtSelector, menu.SelectedIndex, game.Revision, game.Result, game.Selected,
             game.History, game.Training, game.SecondOperation, game.ThirdOperation, game.ThirdFinalRound,
-            game.FourthOperation, game.FourthFinalRound, game.BlockedOpener, game.RecentOpeners, game.SampleCount),
+            game.FourthOperation, game.FourthFinalRound, game.FifthOperation, game.FifthFinalRound, game.MarkActive,
+            game.BlockedOpener, game.RecentOpeners, game.SampleCount),
             "refusing advance preserves the screen, cursor, and mission state");
     }
 
@@ -377,7 +398,7 @@ internal static class MenuTests
             "return opens the selector at the last gameplay mode");
         Check(ReferenceEquals(menu.Game, game) && game.Revision == revision + 1 && !game.Training
             && !game.SecondOperation && !game.ShieldUp && !game.ThirdOperation && !game.ThirdFinalRound
-            && !game.FourthOperation && !game.FourthFinalRound
+            && !game.FourthOperation && !game.FourthFinalRound && !game.FifthOperation && !game.FifthFinalRound
             && game.BlockedOpener == Move.None,
             "return normalizes the same mission with exactly one revision change");
         Check(game.Result == Outcome.Active && game.Current == Actor.Lucid && game.Charge == 1

@@ -9,7 +9,8 @@ namespace Reorder
         private const int TrainingIndex = 2;
         internal const int ThirdOperationIndex = 3;
         internal const int FourthOperationIndex = 4;
-        private const int ChoiceCount = FourthOperationIndex + 1;
+        internal const int FifthOperationIndex = 5;
+        private const int ChoiceCount = FifthOperationIndex + 1;
 
         // Saved operations are contiguous. The training row has no saved slot.
         internal static int RecordSlot(int menuIndex) => menuIndex switch
@@ -18,11 +19,12 @@ namespace Reorder
             SecondOperationIndex => 1,
             ThirdOperationIndex => 2,
             FourthOperationIndex => 3,
+            FifthOperationIndex => 4,
             _ => -1
         };
 
         internal static int RecordSlot(Mission game) => RecordSlot(game.Training ? TrainingIndex
-            : game.FourthOperation ? FourthOperationIndex : game.ThirdOperation ? ThirdOperationIndex
+            : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex : game.ThirdOperation ? ThirdOperationIndex
             : game.SecondOperation ? SecondOperationIndex : NormalIndex);
 
         private Screen screen;
@@ -39,7 +41,7 @@ namespace Reorder
             if (screen != Screen.Gameplay || !Game.AdvanceOperation())
                 return false;
 
-            SelectedIndex = Game.FourthOperation ? FourthOperationIndex
+            SelectedIndex = Game.FifthOperation ? FifthOperationIndex : Game.FourthOperation ? FourthOperationIndex
                 : Game.ThirdOperation ? ThirdOperationIndex : SecondOperationIndex;
             return true;
         }
@@ -88,6 +90,7 @@ namespace Reorder
                 TrainingIndex => Game.SwitchMode(),
                 ThirdOperationIndex => Game.SwitchThirdOperation(),
                 FourthOperationIndex => Game.SwitchFourthOperation(),
+                FifthOperationIndex => Game.SwitchFifthOperation(),
                 _ => true
             };
             if (!ready)
@@ -119,6 +122,12 @@ namespace Reorder
                 if (!Game.SwitchThirdOperation())
                     return false;
                 SelectedIndex = ThirdOperationIndex;
+            }
+            else if (Game.FifthOperation)
+            {
+                if (!Game.SwitchFifthOperation())
+                    return false;
+                SelectedIndex = FifthOperationIndex;
             }
             else if (Game.FourthOperation)
             {
