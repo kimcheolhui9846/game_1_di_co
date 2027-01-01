@@ -23,26 +23,37 @@ namespace Reorder
             _ => -1
         };
 
-        internal static int RecordSlot(Mission game) => RecordSlot(game.Training ? TrainingIndex
-            : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex : game.ThirdOperation ? ThirdOperationIndex
-            : game.SecondOperation ? SecondOperationIndex : NormalIndex);
+        private static int MenuIndex(Mission game) => game.Training ? TrainingIndex
+            : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex
+            : game.ThirdOperation ? ThirdOperationIndex : game.SecondOperation ? SecondOperationIndex : NormalIndex;
+
+        internal static int RecordSlot(Mission game) => RecordSlot(MenuIndex(game));
 
         private Screen screen;
 
         public Mission Game { get; } = new Mission();
+        internal ChallengeRun Challenge { get; } = new ChallengeRun();
         public bool AtStart => screen == Screen.Start;
         public bool AtSelector => screen == Screen.Selector;
         public int SelectedIndex { get; private set; } = NormalIndex;
         public bool CanReturn => screen == Screen.Gameplay && (Game.History.Count == 0 || Game.Result != Outcome.Active);
-        internal bool CanAdvance => screen == Screen.Gameplay && Game.CanAdvanceOperation;
+        internal bool NeedsAbandonConfirmation => CanReturn && Challenge.Active && !Challenge.Finished
+            && (RecordSlot(Game) != 0 || Challenge.Losses != 0 || Game.History.Count != 0);
+        internal bool CanAdvance => screen == Screen.Gameplay && Game.CanAdvanceOperation
+            && (!Challenge.Active || Challenge.HasRecorded(Game.Revision));
+        internal bool CanRetry => screen == Screen.Gameplay && Game.Result != Outcome.Active
+            && (!Challenge.Active || (Challenge.HasRecorded(Game.Revision)
+                && (Game.Result == Outcome.Loss || Challenge.Finished)));
+        internal bool CanSwitchOperation => screen == Screen.Gameplay && !Challenge.Active && Game.CanSwitchOperation;
+        internal bool CanSwitchMode => screen == Screen.Gameplay && !Challenge.Active && Game.CanSwitchMode;
 
         internal bool Advance()
         {
-            if (screen != Screen.Gameplay || !Game.AdvanceOperation())
+            if (!CanAdvance || !Game.AdvanceOperation())
                 return false;
 
-            SelectedIndex = Game.FifthOperation ? FifthOperationIndex : Game.FourthOperation ? FourthOperationIndex
-                : Game.ThirdOperation ? ThirdOperationIndex : SecondOperationIndex;
+            if (!Challenge.Active)
+                SelectedIndex = MenuIndex(Game);
             return true;
         }
 
@@ -84,62 +95,72 @@ namespace Reorder
             if (!AtSelector)
                 return false;
 
-            bool ready = SelectedIndex switch
-            {
-                SecondOperationIndex => Game.SwitchOperation(),
-                TrainingIndex => Game.SwitchMode(),
-                ThirdOperationIndex => Game.SwitchThirdOperation(),
-                FourthOperationIndex => Game.SwitchFourthOperation(),
-                FifthOperationIndex => Game.SwitchFifthOperation(),
-                _ => true
-            };
-            if (!ready)
+            if (!ToggleOperation(SelectedIndex))
                 return false;
 
             screen = Screen.Gameplay;
             return true;
         }
 
-        public bool ReturnToMenu()
+        internal bool StartChallenge()
         {
-            if (!CanReturn)
+            if (!AtSelector)
                 return false;
 
-            if (Game.Training)
-            {
-                if (!Game.SwitchMode())
-                    return false;
-                SelectedIndex = TrainingIndex;
-            }
-            else if (Game.SecondOperation)
-            {
-                if (!Game.SwitchOperation())
-                    return false;
-                SelectedIndex = SecondOperationIndex;
-            }
-            else if (Game.ThirdOperation)
-            {
-                if (!Game.SwitchThirdOperation())
-                    return false;
-                SelectedIndex = ThirdOperationIndex;
-            }
-            else if (Game.FifthOperation)
+            Game.Restart();
+            Challenge.Reset(true);
+            screen = Screen.Gameplay;
+            return true;
+        }
+
+        internal bool RecordChallengeResult() => screen == Screen.Gameplay && RecordSlot(Game) >= 0
+            && Challenge.Record(Game.Revision, Game.Result, Game.FifthOperation);
+
+        internal bool Retry()
+        {
+            if (!CanRetry)
+                return false;
+
+            if (Challenge.Finished)
             {
                 if (!Game.SwitchFifthOperation())
                     return false;
-                SelectedIndex = FifthOperationIndex;
-            }
-            else if (Game.FourthOperation)
-            {
-                if (!Game.SwitchFourthOperation())
-                    return false;
-                SelectedIndex = FourthOperationIndex;
+                Challenge.Reset(true);
             }
             else
             {
                 Game.Restart();
-                SelectedIndex = NormalIndex;
             }
+
+            return true;
+        }
+
+        private bool ToggleOperation(int index) => index switch
+        {
+            SecondOperationIndex => Game.SwitchOperation(),
+            TrainingIndex => Game.SwitchMode(),
+            ThirdOperationIndex => Game.SwitchThirdOperation(),
+            FourthOperationIndex => Game.SwitchFourthOperation(),
+            FifthOperationIndex => Game.SwitchFifthOperation(),
+            _ => true
+        };
+
+        public bool ReturnToMenu() => CanReturn && !NeedsAbandonConfirmation && ExitGameplay();
+
+        internal bool ConfirmAbandon() => NeedsAbandonConfirmation && ExitGameplay();
+
+        private bool ExitGameplay()
+        {
+            int index = MenuIndex(Game);
+            if (index == NormalIndex)
+                Game.Restart();
+            else if (!ToggleOperation(index))
+                return false;
+
+            if (Challenge.Active)
+                Challenge.Reset(false);
+            else
+                SelectedIndex = index;
 
             screen = Screen.Selector;
             return true;

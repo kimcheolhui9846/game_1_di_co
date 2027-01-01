@@ -25,6 +25,8 @@ try {
     $sources = @(
         "$project\Assets\Reorder\Mission.cs"
         "$project\Assets\Reorder\OperationMenu.cs"
+        "$project\Assets\Reorder\ChallengeRun.cs"
+        "$project\Assets\Reorder\ChallengeBest.cs"
         "$project\Assets\Reorder\OperationProgress.cs"
         "$project\Assets\Reorder\OperationRatings.cs"
         "$project\Assets\Reorder\GameSettings.cs"
@@ -42,6 +44,8 @@ try {
         "$PSScriptRoot\RatingTests.cs"
         "$PSScriptRoot\SettingsTests.cs"
         "$PSScriptRoot\ReviewTests.cs"
+        "$PSScriptRoot\ChallengeBestTests.cs"
+        "$PSScriptRoot\ChallengeRunTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }

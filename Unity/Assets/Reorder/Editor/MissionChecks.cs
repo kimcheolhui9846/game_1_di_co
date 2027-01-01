@@ -24,6 +24,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check third operation")]
         public static void RunThird() => Start(ExerciseThird);
 
+        [MenuItem("REORDER/Check challenge run")]
+        public static void RunChallenge() => Start(ExerciseChallenge);
+
         [MenuItem("REORDER/Check fifth operation")]
         public static void RunFifth() => Start(ExerciseFifth);
 
@@ -624,6 +627,81 @@ namespace Reorder.Editor
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 3 && !m.ThirdOperation, "return from OP03");
             Debug.Log("PASS REORDER menu: start, selector, all modes, held keys, pointer and result return.");
+        }
+
+        static IEnumerator ExerciseChallenge(MissionView view)
+        {
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            var game = view.Game;
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var key in moves) { Key(key); Key(KeyCode.Return); }
+            }
+            yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Return); Play(pass, one); Key(KeyCode.M);
+            Key(KeyCode.C); Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && !view.InChallenge, "untouched exit");
+            Click(view, 712, 199); Key(KeyCode.T); Key(KeyCode.N); Play(pass, one);
+            Key(KeyCode.F); Key(KeyCode.V); Key(KeyCode.R); Key(KeyCode.C); Key(KeyCode.M);
+            yield return null;
+            Check(view.InChallenge && view.ReviewPosition == 1 && view.ChallengeLosses == 1 &&
+                !view.ChallengeRecord.HasValue, "review blocks retry, no record on loss");
+            Key(KeyCode.Escape); Key(KeyCode.M); Key(KeyCode.S); Key(KeyCode.V); Key(KeyCode.H);
+            Key(KeyCode.C); Key(KeyCode.R); Key(KeyCode.F); Click(view, 1540, 950);
+            yield return null;
+            view.SendMessage("OnApplicationFocus", false);
+            Key(KeyCode.Return);
+            yield return null;
+            view.SendMessage("OnApplicationFocus", true);
+            yield return null;
+            Check(view.ConfirmingExit && !view.SettingsOpen && view.ReviewPosition == 0 &&
+                game.Result == Outcome.Loss && view.ChallengeLosses == 1, "exclusive exit dialog");
+            Click(view, 1120, 628); Click(view, 1540, 950, 2);
+            yield return null;
+            Check(!view.ConfirmingExit && game.Result == Outcome.Loss, "no second click through dialog");
+            Key(KeyCode.R); Key(two); Key(KeyCode.M); Key(KeyCode.Escape);
+            yield return null;
+            Check(game.Selected == Move.Bypass && view.ChallengeLosses == 1, "retry preview restored");
+            Key(KeyCode.M); Send(KeyCode.Return, EventType.KeyDown); Send(KeyCode.Return, EventType.KeyDown);
+            Send(KeyCode.Return, EventType.KeyUp);
+            yield return null;
+            Check(view.AtSelector && !view.InChallenge, "held enter cannot launch a mission");
+            Key(KeyCode.C); Key(KeyCode.N); Key(KeyCode.T); Play(one); Key(KeyCode.M); Play(one, one);
+            Key(KeyCode.R); Key(KeyCode.M);
+            yield return null;
+            Check(view.ConfirmingExit && game.Result == Outcome.Win && view.ChallengeLosses == 0 &&
+                !view.ChallengeRecord.HasValue, "intermediate win and new run reset");
+            Key(KeyCode.Escape); Click(view, 1530, 950); Click(view, 1530, 950, 2);
+            Key(KeyCode.M); Key(KeyCode.Escape); Key(KeyCode.H); Key(KeyCode.S);
+            Key(KeyCode.C); Key(KeyCode.M); Key(KeyCode.F); Key(KeyCode.Escape);
+            yield return null;
+            Check(game.SecondOperation && view.HintsHidden && game.History.Count == 0 &&
+                game.Selected == Move.None && !view.ConfirmingExit, "advance, hints and settings");
+            Play(one, two, two); Key(KeyCode.M);
+            yield return null;
+            Check(!view.ConfirmingExit && !view.AtSelector, "no exit between rounds");
+            Play(two, one, one); Key(KeyCode.F); Play(two, two, one, one, two, one);
+            Key(KeyCode.F); Play(pass, one, two, two, one); Key(KeyCode.F); Play(pass, one);
+            Key(KeyCode.F); Key(KeyCode.N); Key(KeyCode.T);
+            yield return null;
+            Check(game.FifthOperation && game.Result == Outcome.Loss && view.ChallengeLosses == 1 &&
+                !view.ChallengeRecord.HasValue, "fifth loss stays on fifth");
+            Click(view, 1520, 937); Play(one, one, two, two, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.FifthOperation && game.Result == Outcome.Win && view.ChallengeRecord == 1,
+                "first complete run saved");
+            for (int i = 0; i < 6; i++) Check(view.BestGrade(i) == "None", "separate grades");
+            Key(KeyCode.R);
+            yield return null;
+            Check(view.InChallenge && !game.FifthOperation && view.ChallengeLosses == 0, "restart run");
+            Play(pass, one); Click(view, 150, 46); Click(view, 724, 635);
+            yield return null;
+            Check(view.AtSelector && view.ChallengeRecord == 1, "abandon keeps best");
+            Key(one); Key(KeyCode.Return); Play(one, one, one);
+            yield return null;
+            Check(view.LastGrade == "A" && view.LastRetries == 1, "ordinary pending loss retained");
+            Debug.Log("PASS REORDER challenge: run, records, retries, overlays, input and ordinary isolation.");
         }
 
         static IEnumerator ExerciseFifth(MissionView view)

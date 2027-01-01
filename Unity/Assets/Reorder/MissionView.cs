@@ -17,7 +17,8 @@ namespace Reorder
         static readonly Rect RetryBox = new Rect(1400, 897, 420, 108);
         static readonly Rect NextBox = new Rect(1400, 841, 420, 84);
         static readonly Rect WinRetryBox = new Rect(1400, 941, 420, 84);
-        Rect RetryButton => Game.Result == Outcome.Win && !Game.Training ? WinRetryBox : RetryBox;
+        Rect NextButton => Challenging ? RetryBox : NextBox;
+        Rect RetryButton => !Challenging && Game.Result == Outcome.Win && !Game.Training ? WinRetryBox : RetryBox;
         static readonly Rect MenuBox = new Rect(62, 15, 266, 65);
         static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
         static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
@@ -29,6 +30,10 @@ namespace Reorder
         readonly OperationMenu menu = new OperationMenu();
         OperationProgress progress;
         OperationRatings ratings;
+        ChallengeBest challengeBest;
+        bool confirmingExit;
+        bool Challenging => menu.Challenge.Active;
+        string ChallengeStatus => $"연속 {OperationMenu.RecordSlot(Game) + 1}/5  ·  실패 {ChallengePanel.Count(menu.Challenge.Losses)}회";
         public Mission Game => menu.Game;
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
@@ -48,7 +53,7 @@ namespace Reorder
         GameSettings settings;
         int reviewIndex = -1;
         bool Reviewing => reviewIndex >= 0;
-        bool Paused => settings.IsOpen || Reviewing;
+        bool Paused => settings.IsOpen || Reviewing || confirmingExit;
         bool CanReview => Game.Result != Outcome.Active && Game.ReviewSteps.Count > 0;
         ReviewStep SelectedStep => Game.ReviewSteps[reviewIndex];
         float pausedAt, pausedDuration;
@@ -97,6 +102,10 @@ namespace Reorder
         public Vector2 ScreenPoint(float x, float y) => Point(x, y);
 
 #if UNITY_EDITOR
+        public bool InChallenge => Challenging;
+        public bool ConfirmingExit => confirmingExit;
+        public int ChallengeLosses => menu.Challenge.Losses;
+        public int? ChallengeRecord => challengeBest.Losses;
         public bool SettingsOpen => settings.IsOpen;
         public int ReviewPosition => reviewIndex + 1;
         public string ReviewMessage => Reviewing ? ReviewPanel.Explain(Game, SelectedStep) : "";
@@ -105,6 +114,7 @@ namespace Reorder
         {
             progress = new OperationProgress(_ => 0, _ => true);
             ratings = new OperationRatings(_ => 0, (key, grade) => true);
+            challengeBest = new ChallengeBest(_ => 0, (key, value) => true);
             settings = new GameSettings(() => null, _ => true);
             sounds.Configure(settings.Volume, settings.Muted);
             lostFocus = false;
@@ -158,11 +168,22 @@ namespace Reorder
             counterRejected = false;
         }
 
-        void Retry()
+        void RequestMenu()
         {
-            sounds.Clear();
-            counterRejected = false;
-            Game.Restart();
+            if (lostFocus || !menu.CanReturn) return;
+            if (!menu.NeedsAbandonConfirmation) ChangeScreen(menu.ReturnToMenu());
+            else
+            {
+                confirmingExit = true;
+                PauseBattle();
+            }
+        }
+
+        void CloseExit(bool abandon)
+        {
+            confirmingExit = false;
+            ResumeBattle();
+            if (abandon) ChangeScreen(menu.ConfirmAbandon());
         }
 
         void Confirm()
@@ -173,8 +194,15 @@ namespace Reorder
             guide.AfterConfirm();
             sounds.Confirm(move, Game, now);
             if (Game.Result == Outcome.Active) return;
-            progress.Record(Game);
-            ratings.Record(Game);
+            if (Challenging)
+            {
+                if (menu.RecordChallengeResult()) challengeBest.Record(menu.Challenge.Losses);
+            }
+            else
+            {
+                progress.Record(Game);
+                ratings.Record(Game);
+            }
             endTime = now;
             int split = FirstRoundLength;
             firstRound = split == 0 ? null : FormatMoves(Game.History.Take(split));
@@ -191,7 +219,9 @@ namespace Reorder
             {
                 progress = new OperationProgress(ReadProgress, key => SaveProgress(key, 1));
                 ratings = new OperationRatings(ReadProgress, SaveProgress);
+                challengeBest = new ChallengeBest(ReadProgress, SaveProgress);
             }
+            ignoreClosingClicks = true;
             // Release any mouse press on the previous screen. Keep keyboard holds until key-up.
             GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
             sounds.Clear();
@@ -269,11 +299,15 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
-            if (!Paused && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
+            if (!Paused && key != KeyCode.C && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
             e.Use();
-            if (!held.Add(key)) return;
-            if (Reviewing)
+            if (!held.Add(key) || lostFocus) return;
+            if (confirmingExit)
+            {
+                if (enter || key == KeyCode.Escape) CloseExit(enter);
+            }
+            else if (Reviewing)
             {
                 if (lostFocus) return;
                 if (key == KeyCode.Escape) CloseReview();
@@ -296,19 +330,20 @@ namespace Reorder
             }
             else if (AtSelector)
             {
-                if (number) menu.Select(index);
+                if (key == KeyCode.C) ChangeScreen(menu.StartChallenge());
+                else if (number) menu.Select(index);
                 else if (key == KeyCode.UpArrow) menu.Step(-1);
                 else if (key == KeyCode.DownArrow) menu.Step(1);
                 else if (key == KeyCode.Escape) ChangeScreen(menu.Back());
                 else if (enter) ChangeScreen(menu.Launch());
             }
-            else if (key == KeyCode.M) ChangeScreen(menu.ReturnToMenu());
+            else if (key == KeyCode.M) RequestMenu();
             else if (key == KeyCode.H) ToggleGuide();
-            else if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
-            else if (key == KeyCode.N) AfterSwitch(Game.SwitchOperation());
+            else if (key == KeyCode.T && menu.CanSwitchMode) AfterSwitch(Game.SwitchMode());
+            else if (key == KeyCode.N && menu.CanSwitchOperation) AfterSwitch(Game.SwitchOperation());
             else if (Game.Result != Outcome.Active)
             {
-                if (key == KeyCode.R) Retry();
+                if (key == KeyCode.R) ChangeScreen(menu.Retry());
                 else if (key == KeyCode.V) OpenReview();
                 else if (key == KeyCode.F && !lostFocus) ChangeScreen(menu.Advance());
             }
@@ -338,6 +373,14 @@ namespace Reorder
                 releasePointer = false;
             }
             if (e.isKey) { Keyboard(e); return; }
+            if (lostFocus) return;
+            if (confirmingExit)
+            {
+                if (e.type == EventType.MouseDown && e.clickCount > 1) { e.Use(); return; }
+                if (Button(ChallengePanel.Continue, "계속하기")) CloseExit(false);
+                else if (Button(ChallengePanel.Exit, "도전 종료")) CloseExit(true);
+                return;
+            }
             if (ignoreClosingClicks && e.type == EventType.MouseDown)
             {
                 if (e.clickCount > 1) { e.Use(); return; }
@@ -370,6 +413,7 @@ namespace Reorder
                     if (Button(TitleScreen.StartBox, "시작")) ChangeScreen(menu.Start());
                     return;
                 }
+                if (Button(ChallengePanel.Start, "연속 도전")) { ChangeScreen(menu.StartChallenge()); return; }
                 if (Button(TitleScreen.BackBox, "뒤로")) { ChangeScreen(menu.Back()); return; }
                 for (int i = 0; i < TitleScreen.Names.Length; ++i)
                 {
@@ -382,10 +426,10 @@ namespace Reorder
             }
             if (menu.CanReturn && Button(MenuBox, Game.Training ? "훈련 종료" : "메뉴"))
             {
-                ChangeScreen(menu.ReturnToMenu());
+                RequestMenu();
                 return;
             }
-            if (Game.CanSwitchOperation)
+            if (menu.CanSwitchOperation)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1 && Pixel(OperationBox).Contains(e.mousePosition))
                     e.Use();
@@ -395,7 +439,7 @@ namespace Reorder
                     return;
                 }
             }
-            if (Game.CanSwitchMode)
+            if (menu.CanSwitchMode)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1 && Pixel(ModeBox).Contains(e.mousePosition))
                     e.Use();
@@ -413,12 +457,12 @@ namespace Reorder
                     OpenReview();
                     return;
                 }
-                if (menu.CanAdvance && Button(NextBox, "다음 작전") && !lostFocus)
+                if (menu.CanAdvance && Button(NextButton, "다음 작전") && !lostFocus)
                 {
                     ChangeScreen(menu.Advance());
                     return;
                 }
-                if (Button(RetryButton, "재도전")) Retry();
+                if (menu.CanRetry && Button(RetryButton, "재도전")) ChangeScreen(menu.Retry());
                 return;
             }
             if (ShowGuideButton)
@@ -455,8 +499,10 @@ namespace Reorder
             GUI.color = previous;
             if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress, ratings);
             else PaintBattle();
+            if (AtSelector) ChallengePanel.Selector(challengeBest.Losses);
             SettingsPanel.PaintButton(SettingsButton);
             if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles[(int)SelectedStep.Move]);
+            if (confirmingExit) ChallengePanel.ConfirmExit(ChallengeStatus);
             if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
         }
 
@@ -501,18 +547,22 @@ namespace Reorder
                 Label(first ? "1라운드" : "2라운드", round, 24, phase, Center);
                 Label(PhaseText(), ModeBox, 25, Paper, Center);
             }
-            else if (Game.CanSwitchOperation)
+            else if (Challenging)
+                Label("첫 작전", new Rect(530, 15, 315, 65), 31, Paper);
+            else if (menu.CanSwitchOperation)
                 Label("폐쇄 전에 생존자를 구조하세요", new Rect(530, 15, 392, 65), 25, Paper);
             else
                 Label("격리문이 닫히기 전에 생존자를 구조하세요", new Rect(530, 16, 650, 64), 29, Paper);
-            if (Game.CanSwitchOperation)
+            if (Challenging)
+                Label(ChallengeStatus, new Rect(872, 15, 330, 65), 24, Mint, Center);
+            else if (menu.CanSwitchOperation)
             {
                 Slab(OperationBox, Hover(OperationBox) ? Highlight : Panel, Mint);
                 Label(Game.SecondOperation ? "첫 작전   [ N ]" : "작전 02   [ N ]", OperationBox, 25, Mint, Center);
             }
             else if (Game.SecondOperation)
                 Label("종료 후 전환", OperationBox, 22, Muted, Center);
-            if (Game.CanSwitchMode)
+            if (menu.CanSwitchMode)
             {
                 Slab(ModeBox, Hover(ModeBox) ? Highlight : Panel, Hover(ModeBox) ? Mint : Rule);
                 Label(Game.Training ? "일반 복귀   [ T ]" : "적응 훈련   [ T ]", ModeBox, 26, Mint, Center);
@@ -890,7 +940,8 @@ namespace Reorder
                 : Game.History[start + 1] != Move.Observe ? "약점 관측이 없어 제압을 사용할 수 없었습니다."
                 : "일반 공격으로는 워든의 폐쇄 명령을 막을 수 없습니다.";
             Box(63, 853, 6, 174, tint);
-            Label(win ? "구조 성공" : "구조 실패", new Rect(95, 844, 350, 93), 56, tint);
+            bool finished = menu.Challenge.Finished;
+            Label(finished ? "연속 완주" : win ? "구조 성공" : "구조 실패", new Rect(95, 844, 350, 93), 56, tint);
             if (Game.Training)
             {
                 string next = Game.DelayResisted ? "다음 판   ·   지연 잠김" : "다음 판   ·   지연 가능";
@@ -898,16 +949,27 @@ namespace Reorder
             }
             else
             {
-                if (win)
+                if (win && (!Challenging || finished))
                 {
                     var badge = new Rect(369, 856, 68, 68);
                     Slab(badge, Mint, Mint);
-                    Label(ratings.LastGrade.ToString(), badge, 46, Night, Center);
+                    Grade grade = finished ? ChallengeRun.GradeFor(menu.Challenge.Losses) : ratings.LastGrade;
+                    Label(grade.ToString(), badge, 46, Night, Center);
                 }
-                Label($"재도전 {ratings.LastRetries}회   ·   명령 {ratings.LastCommands}개",
+                string stats = Challenging
+                    ? $"누적 실패 {ChallengePanel.Count(menu.Challenge.Losses)}회"
+                    : $"재도전 {ratings.LastRetries}회   ·   명령 {ratings.LastCommands}개";
+                if (finished) stats = $"총 재도전 {ChallengePanel.Count(menu.Challenge.Losses)}회";
+                Label(stats,
                     new Rect(100, 951, 340, 52), 24, Muted);
             }
-            if (win && (Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation))
+            if (finished)
+            {
+                Label("다섯 작전에서 생존자를 모두 구조했습니다.", new Rect(453, 822, 925, 62), 31, Paper);
+                Label("연속 도전   ·   " + ChallengePanel.Best(challengeBest.Losses),
+                    new Rect(453, 883, 925, 48), 26, Mint);
+            }
+            else if (!Challenging && win && (Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation))
             {
                 Label(why, new Rect(453, 822, 925, 62), 31, Paper);
                 Label("작전별 최고", new Rect(453, 883, 165, 48), 24, Mint);
@@ -929,10 +991,11 @@ namespace Reorder
             }
             if (menu.CanAdvance)
             {
-                Slab(NextBox, Hover(NextBox) ? Paper : Mint, Mint);
+                Slab(NextButton, Hover(NextButton) ? Paper : Mint, Mint);
                 Label(Game.FourthOperation ? "다음 작전 05    [ F ]" : Game.ThirdOperation ? "다음 작전 04    [ F ]" : Game.SecondOperation ? "다음 작전 03    [ F ]" : "다음 작전 02    [ F ]",
-                    NextBox, 30, Night, Center);
+                    NextButton, 30, Night, Center);
             }
+            if (!menu.CanRetry) return;
             Rect retry = RetryButton;
             if (menu.CanAdvance)
             {
@@ -942,7 +1005,7 @@ namespace Reorder
             else
             {
                 Slab(retry, Hover(retry) ? Paper : Mint, Mint);
-                Label("재도전     [ R ]", retry, 32, Night, Center);
+                Label(finished ? "다시 도전   [ R ]" : "재도전     [ R ]", retry, 32, Night, Center);
             }
         }
 
