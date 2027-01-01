@@ -24,6 +24,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check third operation")]
         public static void RunThird() => Start(ExerciseThird);
 
+        [MenuItem("REORDER/Check review practice")]
+        public static void RunPractice() => Start(ExercisePractice);
+
         [MenuItem("REORDER/Check challenge run")]
         public static void RunChallenge() => Start(ExerciseChallenge);
 
@@ -93,6 +96,94 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExercisePractice(MissionView view)
+        {
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            const KeyCode back = KeyCode.Escape, enter = KeyCode.Return, trial = KeyCode.P;
+            var game = view.Game;
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var key in moves) { Key(key); Key(enter); }
+            }
+            void Last()
+            {
+                Key(KeyCode.V);
+                for (int i = 0; i < 5; ++i) Key(KeyCode.RightArrow);
+            }
+            yield return null;
+            Key(enter); Key(enter); Play(one, one, two); Last();
+            yield return null;
+            int revision = game.Revision;
+            var frozen = view.MotionFrame;
+            string message = view.ReviewMessage;
+            Check(game.Result == Outcome.Loss && view.ReviewPosition == 3, "first loss at final command");
+            Key(trial); Key(enter); Key(one); Key(trial);
+            foreach (KeyCode key in new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.S, KeyCode.M,
+                KeyCode.T, KeyCode.N, KeyCode.H, KeyCode.V, KeyCode.R, KeyCode.F, KeyCode.C, KeyCode.Space })
+                Key(key);
+            yield return null;
+            Check(view.Practicing && view.PracticeSelection == Move.Suppress && view.ReviewPosition == 3 &&
+                !view.SettingsOpen && !view.AtSelector, "practice owns keys and selection");
+            Pointer(view, EventType.MouseDown, 730, 864);
+            yield return null;
+            view.SendMessage("OnApplicationFocus", false);
+            Key(enter); Key(back);
+            yield return null;
+            view.SendMessage("OnApplicationFocus", true);
+            Pointer(view, EventType.MouseUp, 730, 864);
+            yield return null;
+            Check(view.PracticeSelection == Move.Suppress && view.PracticeResult == Outcome.Active,
+                "focus clears held pointer and preserves preview");
+            Send(back, EventType.KeyDown); Send(back, EventType.KeyDown); Send(back, EventType.KeyUp);
+            yield return null;
+            Check(view.Practicing && view.PracticeSelection == Move.None, "held escape only cancels once");
+            Click(view, 500, 635); Click(view, 735, 860); Click(view, 735, 860, 2);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Win && view.PracticeMessage.Contains("제압") &&
+                view.BestGrade(0) == "None" && game.Revision == revision, "scratch win only, double click ignored");
+            Click(view, 520, 855); Play(two);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Loss && game.Revision == revision, "repeat from same anchor");
+            Key(trial); Key(one); Key(KeyCode.KeypadEnter);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Win && view.MotionFrame.Phase == frozen.Phase &&
+                !view.GetComponent<AudioSource>().isPlaying, "silent repeat with frozen original");
+            Click(view, 1400, 859); Click(view, 1400, 859, 2);
+            yield return null;
+            Check(!view.Practicing && view.ReviewPosition == 3 && view.ReviewMessage == message &&
+                game.Result == Outcome.Loss && game.Revision == revision, "same review restored");
+            Key(KeyCode.LeftArrow); Key(KeyCode.LeftArrow); Click(view, 1005, 860); Key(two);
+            yield return null;
+            Check(view.PracticeSelection == Move.Bypass && view.ReviewPosition == 1, "practice from first step");
+            Click(view, 1400, 859); Key(back); Key(KeyCode.R); Play(one, one, one); Last(); Key(trial);
+            yield return null;
+            Check(!view.Practicing && view.LastGrade == "A" && view.LastRetries == 1 &&
+                view.BestGrade(0) == "A", "one actual failure and no practice on wins");
+            Key(back); Key(KeyCode.M); Key(pass); Key(enter); Play(pass, one); Last(); Key(trial);
+            yield return null;
+            Check(game.Training && !view.Practicing && view.ReviewPosition == 2, "no practice in training");
+            Key(back); Key(KeyCode.M); Key(KeyCode.C); Play(pass, one); Last(); Key(trial); Click(view, 1005, 860);
+            yield return null;
+            Check(view.InChallenge && view.ChallengeLosses == 1 && !view.Practicing, "challenge denied");
+            Key(back); Key(KeyCode.M); Key(enter); Key(KeyCode.Alpha6); Key(enter);
+            Play(one, one, two, two, two, one); Last(); Key(KeyCode.LeftArrow); Key(KeyCode.LeftArrow); Key(trial);
+            yield return null;
+            Check(view.Practicing && view.PracticeRound == 2 && view.ReviewPosition == 4, "OP05 rollover");
+            Key(one);
+            yield return null;
+            Check(view.PracticeSelection == Move.None, "locked opener remains blocked");
+            Play(two, one);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Win && view.BestGrade(5) == "None", "mark preserved");
+            Key(back); Key(KeyCode.LeftArrow); Key(trial);
+            yield return null;
+            Check(view.PracticeMessage.Contains("하나") && view.PracticeRound == 1, "forced action guidance");
+            Key(back); Key(back);
+            yield return null;
+            Check(!view.Practicing && view.ReviewPosition == 0 && game.Result == Outcome.Loss, "original result");
+            Debug.Log("PASS REORDER practice: prefix, focus, locks, input guards, outcomes, unscored retry and exit.");
         }
 
         static IEnumerator ExerciseReview(MissionView view)

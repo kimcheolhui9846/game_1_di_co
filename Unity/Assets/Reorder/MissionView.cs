@@ -52,6 +52,9 @@ namespace Reorder
         public CombatFrame MotionFrame => motion.Sample(Game.Revision, CombatTime);
         GameSettings settings;
         int reviewIndex = -1;
+        PracticeBranch practice;
+        bool practiceError;
+        bool CanPractice => Reviewing && PracticeBranch.Eligible(menu, reviewIndex);
         bool Reviewing => reviewIndex >= 0;
         bool Paused => settings.IsOpen || Reviewing || confirmingExit;
         bool CanReview => Game.Result != Outcome.Active && Game.ReviewSteps.Count > 0;
@@ -107,6 +110,11 @@ namespace Reorder
         public int ChallengeLosses => menu.Challenge.Losses;
         public int? ChallengeRecord => challengeBest.Losses;
         public bool SettingsOpen => settings.IsOpen;
+        public bool Practicing => practice != null;
+        public Outcome PracticeResult => practice?.State.Result ?? Outcome.Active;
+        public Move PracticeSelection => practice?.Selected ?? Move.None;
+        public int PracticeRound => practice?.State.Round ?? 0;
+        public string PracticeMessage => Practicing ? PracticeFeedback() : "";
         public int ReviewPosition => reviewIndex + 1;
         public string ReviewMessage => Reviewing ? ReviewPanel.Explain(Game, SelectedStep) : "";
         public Move ReviewLock => Reviewing ? SelectedStep.Before.BlockedOpener : Move.None;
@@ -249,6 +257,7 @@ namespace Reorder
         {
             if (lostFocus || Paused || !CanReview) return;
             reviewIndex = 0;
+            practiceError = false;
             PauseBattle();
         }
 
@@ -258,8 +267,74 @@ namespace Reorder
             ResumeBattle();
         }
 
-        void StepReview(int delta) =>
+        void StepReview(int delta)
+        {
+            practiceError = false;
             reviewIndex = Mathf.Clamp(reviewIndex + delta, 0, Game.ReviewSteps.Count - 1);
+        }
+
+        void StartPractice()
+        {
+            if (!Reviewing || lostFocus || practice?.State.Result == Outcome.Active || !CanPractice) return;
+            practice = PracticeBranch.Create(menu, reviewIndex);
+            practiceError = practice == null;
+            releasePointer = true;
+        }
+
+        void LeavePractice()
+        {
+            practice = null;
+            releasePointer = true;
+        }
+
+        void PracticeKey(KeyCode key, int slot, bool enter)
+        {
+            if (key == KeyCode.Escape)
+            {
+                if (practice.Selected != Move.None) practice.Cancel();
+                else LeavePractice();
+            }
+            else if (key == KeyCode.P) StartPractice();
+            else if (enter) practice.Confirm();
+            else if (slot >= 0 && slot < practice.Choices.Count) practice.Pick(slot);
+        }
+
+        void PracticeButtons()
+        {
+            if (Button(PracticePanel.Back, "복기로 돌아가기")) { LeavePractice(); return; }
+            if (practice.State.Result != Outcome.Active)
+            {
+                if (Button(PracticePanel.Again, "같은 지점에서 다시")) StartPractice();
+                return;
+            }
+            for (int i = 0; i < practice.Choices.Count; ++i)
+            {
+                if (practice.CanPick(i) && Button(PracticePanel.Card(i, practice.Choices.Count), Titles[(int)practice.Choices[i]]))
+                {
+                    practice.Pick(i);
+                    return;
+                }
+            }
+            if (practice.Selected == Move.None) return;
+            if (Button(PracticePanel.Cancel, "선택 취소")) practice.Cancel();
+            else if (Button(PracticePanel.Confirm, "연습 명령 확정")) practice.Confirm();
+        }
+
+        string PracticeFeedback()
+        {
+            if (practice.State.Result != Outcome.Active)
+                return ReviewPanel.Explain(Game, practice.LastStep.Value);
+            int available = 0;
+            for (int i = 0; i < practice.Choices.Count; i++)
+                if (practice.CanPick(i)) available++;
+            if (available == 1)
+                return practice.Index == 0 && !practice.LastStep.HasValue
+                    ? "가능한 명령이 하나입니다." : "가능한 명령이 하나입니다. 앞선 수를 바꿔 보세요.";
+            if (practice.Selected != Move.None)
+                return Titles[(int)practice.Selected] + " 선택   ·   확정하면 연습에서만 실행됩니다.";
+            return practice.LastStep.HasValue ? ReviewPanel.Explain(Game, practice.LastStep.Value)
+                : "명령을 선택하면 실행할 순서를 미리 볼 수 있습니다.";
+        }
 
         void OpenSettings()
         {
@@ -302,15 +377,16 @@ namespace Reorder
             if (!Paused && key != KeyCode.C && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
             e.Use();
-            if (!held.Add(key) || lostFocus) return;
+            if (lostFocus || !held.Add(key)) return;
             if (confirmingExit)
             {
                 if (enter || key == KeyCode.Escape) CloseExit(enter);
             }
             else if (Reviewing)
             {
-                if (lostFocus) return;
-                if (key == KeyCode.Escape) CloseReview();
+                if (practice != null) PracticeKey(key, index, enter);
+                else if (key == KeyCode.P) StartPractice();
+                else if (key == KeyCode.Escape) CloseReview();
                 else if (key == KeyCode.LeftArrow) StepReview(-1);
                 else if (key == KeyCode.RightArrow) StepReview(1);
             }
@@ -390,7 +466,9 @@ namespace Reorder
             {
                 if (lostFocus) return;
                 if (e.type == EventType.MouseDown && e.clickCount > 1) { e.Use(); return; }
-                if (Button(ReviewPanel.Close, "결과로 돌아가기")) CloseReview();
+                if (practice != null) PracticeButtons();
+                else if (CanPractice && Button(ReviewPanel.Practice, "여기서 연습")) StartPractice();
+                else if (Button(ReviewPanel.Close, "결과로 돌아가기")) CloseReview();
                 else if (Button(ReviewPanel.Previous, "이전 명령")) StepReview(-1);
                 else if (Button(ReviewPanel.Next, "다음 명령")) StepReview(1);
                 return;
@@ -501,7 +579,8 @@ namespace Reorder
             else PaintBattle();
             if (AtSelector) ChallengePanel.Selector(challengeBest.Losses);
             SettingsPanel.PaintButton(SettingsButton);
-            if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles[(int)SelectedStep.Move]);
+            if (practice != null) PracticePanel.Paint(practice, Game, Titles, PracticeFeedback());
+            else if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles[(int)SelectedStep.Move], CanPractice, practiceError);
             if (confirmingExit) ChallengePanel.ConfirmExit(ChallengeStatus);
             if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
         }
