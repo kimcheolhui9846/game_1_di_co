@@ -8,8 +8,39 @@ internal static class ProgressTests
     private const string SecondKey = "REORDER.v1.op02.complete";
     private const string ThirdKey = "REORDER.v1.op03.complete";
 
+    private static void TestFifthProgress()
+    {
+        var store = new Store();
+        store.Values["REORDER.v1.op04.complete"] = 1;
+        store.Values["REORDER.v1.op04.best"] = 3;
+        var progress = store.Load();
+        Check(progress.IsComplete(4), "Old OP04 completion loads");
+        Check(!progress.IsComplete(5), "Missing OP05 completion is incomplete");
+        Check(!progress.IsComplete(2), "Training is unaffected");
+        var game = new Mission();
+        Check(game.SwitchFifthOperation(), "Switch to OP05");
+        progress.Record(game);
+        Check(store.Writes.Count == 0, "No write before actions");
+        Play(game, Move.Pass, Move.Observe);
+        progress.Record(game);
+        Check(store.Writes.Count == 0 && !progress.IsComplete(5), "OP05 loss is not saved");
+        game.Restart();
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass);
+        progress.Record(game);
+        Check(store.Writes.Count == 0 && !progress.IsComplete(5), "Unfinished OP05 is not saved");
+        Play(game, Move.Suppress);
+        progress.Record(game);
+        progress.Record(game);
+        Check(store.Writes.Count == 1 && store.Writes[0] == "REORDER.v1.op05.complete", "OP05 win is saved once");
+        var loaded = store.Load();
+        Check(loaded.IsComplete(5), "OP05 completion reloads");
+        Check(loaded.IsComplete(4) && !loaded.IsComplete(2), "Other completion states are preserved");
+        Check(store.Values["REORDER.v1.op04.complete"] == 1 && store.Values["REORDER.v1.op04.best"] == 3, "Old OP04 values are preserved");
+    }
+
     public static void Run()
     {
+        TestFifthProgress();
         SavesFourthRescueOnly();
         LoadsOnlyValidMarks();
         PersistsWinsIndependently(false);
@@ -54,7 +85,7 @@ internal static class ProgressTests
         Check(!progress.IsComplete(0) && progress.IsComplete(1), "load accepts only 1 and keeps the loaded state");
         Check(!progress.IsComplete(-1) && !progress.IsComplete(2) && progress.IsComplete(3)
             && !progress.IsComplete(4), "the new key marks OP03 on row four and leaves training unmarked");
-        Check(store.Reads == 8 && store.Writes.Count == 0, "each instance reads four keys once without writing");
+        Check(store.Reads == 10 && store.Writes.Count == 0, "each instance reads five keys once without writing");
     }
 
     private static void PersistsWinsIndependently(bool secondFirst)

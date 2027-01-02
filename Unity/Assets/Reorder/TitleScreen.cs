@@ -8,18 +8,19 @@ namespace Reorder
     {
         internal static readonly Rect StartBox = new Rect(128, 606, 435, 112);
         internal static readonly Rect BackBox = new Rect(128, 906, 192, 76);
-        internal static Rect Row(int i) => new Rect(128, 256 + 127 * i, 715, 116);
-        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투", "무음 잠입" };
-        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료", Names[4] + " · 완료" };
+        internal static Rect Row(int i) => new Rect(128, 249 + 107 * i, 715, 98);
+        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투", "무음 잠입", "잔상 추적" };
+        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료", Names[4] + " · 완료", Names[5] + " · 완료" };
         internal static string DisplayName(int index, OperationProgress progress, Grade best) =>
             progress.IsComplete(index) || best != Grade.None ? CompletedNames[index] : Names[index];
-        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03", "작전 04" };
+        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03", "작전 04", "작전 05" };
         static readonly string[] Goals = {
             "차례를 바꿔 생존자를 구하세요.",
             "방어막을 깨고 워든을 제압하세요.",
             "반복한 명령을 막는 워든을 상대하세요.",
             "레이븐의 선제공격으로 약점을 찾으세요.",
-            "들키지 않고 워든의 통신을 포착하세요."
+            "들키지 않고 워든의 통신을 포착하세요.",
+            "가짜 표적을 걷어 내고 워든을 제압하세요."
         };
         readonly Texture2D platform = Resources.Load<Texture2D>("Reorder/platform");
         readonly Texture2D aria = Resources.Load<Texture2D>("Reorder/aria");
@@ -71,7 +72,7 @@ namespace Reorder
             }
             Slab(BackBox, Hover(BackBox) ? HoverFill : Night, Hover(BackBox) ? Mint : Rule);
             Label("뒤로   ESC", BackBox, 24, Paper, TextAnchor.MiddleCenter);
-            Label("↑ ↓  /  1~5   선택      ENTER   시작",
+            Label("↑ ↓  /  1~6   선택      ENTER   시작",
                 new Rect(328, 906, 515, 76), 23, Muted, TextAnchor.MiddleRight);
         }
 
@@ -98,20 +99,20 @@ namespace Reorder
             Color fill = selected ? (hover ? Paper : Mint) : hover ? HoverFill : Panel;
             Color accent = selected ? Night : hover ? Mint : Muted;
             Slab(r, fill, selected ? fill : hover ? Mint : Rule, 18);
-            Label("단축키", new Rect(r.x, r.y + 9, 112, 35), 21, accent, TextAnchor.MiddleCenter);
-            var key = new Rect(r.x + 32, r.y + 49, 48, 48);
+            Label("단축키", new Rect(r.x, r.y + 5, 112, 32), 21, accent, TextAnchor.MiddleCenter);
+            var key = new Rect(r.x + 32, r.y + 40, 48, 48);
             Slab(key, fill, accent, 7);
             Label((index + 1).ToString(), key, 30, accent, TextAnchor.MiddleCenter);
-            Box(r.x + 111, r.y + 22, 2, 74, selected ? SelectedText : Rule);
-            Label(name, new Rect(r.x + 144, r.y + 6, 300, 57), 36, selected ? Night : Paper);
+            Box(r.x + 111, r.y + 15, 2, 68, selected ? SelectedText : Rule);
+            Label(name, new Rect(r.x + 144, r.y + 4, 300, 50), 33, selected ? Night : Paper);
             if (best != Grade.None)
             {
-                var badge = new Rect(r.x + 445, r.y + 13, 94, 43);
+                var badge = new Rect(r.x + 445, r.y + 9, 94, 40);
                 Slab(badge, Night, selected ? Night : Mint, 8);
                 Label("최고 " + best, badge, 22, Mint, TextAnchor.MiddleCenter);
             }
-            Label(RowTags[index], new Rect(r.x + 546, r.y + 6, 97, 57), 22, accent, TextAnchor.MiddleRight);
-            Label(Goals[index], new Rect(r.x + 145, r.y + 62, 494, 45), 23, selected ? SelectedText : Muted);
+            Label(RowTags[index], new Rect(r.x + 546, r.y + 4, 97, 50), 22, accent, TextAnchor.MiddleRight);
+            Label(Goals[index], new Rect(r.x + 145, r.y + 52, 494, 38), 23, selected ? SelectedText : Muted);
             Chevron(r.xMax - 53, r.center.y, accent);
         }
 

@@ -8,8 +8,75 @@ internal static class RatingTests
     private const string SecondKey = "REORDER.v1.op02.best";
     private const string ThirdKey = "REORDER.v1.op03.best";
 
+    private static void TestFifthRating()
+    {
+        var store = new Store();
+        store.Values["REORDER.v1.op04.complete"] = 1;
+        store.Values["REORDER.v1.op04.best"] = 3;
+        var ratings = store.Load();
+        Check(ratings.Best(4) == Grade.S, "Old OP04 rating loads");
+        Check(ratings.Best(5) == Grade.None, "Missing OP05 rating is ungraded");
+        Check(ratings.Best(2) == Grade.None, "Training is unaffected");
+        var game = new Mission();
+        Check(game.SwitchFifthOperation(), "Switch to OP05");
+        ratings.Record(game);
+        for (var loss = 0; loss < 2; loss++)
+        {
+            Play(game, Move.Pass, Move.Observe);
+            ratings.Record(game);
+            Check(store.Writes == 0 && ratings.Best(5) == Grade.None, "OP05 loss is not rated");
+            game.Restart();
+        }
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass);
+        ratings.Record(game);
+        Check(store.Writes == 0, "Unfinished OP05 is not rated");
+        Play(game, Move.Suppress);
+        ratings.Record(game);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.B, 2, 5);
+        Check(store.Writes == 1 && ratings.Best(5) == Grade.B, "Two losses earn B once");
+
+        ratings = store.Load();
+        Check(ratings.Best(5) == Grade.B, "B reloads");
+        game = new Mission();
+        Check(game.SwitchFifthOperation(), "Switch for A run");
+        Play(game, Move.Pass, Move.Observe);
+        ratings.Record(game);
+        Check(store.Writes == 1, "Loss preserves B");
+        game.Restart();
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
+        ratings.Record(game);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.A, 1, 5);
+        Check(store.Writes == 2 && ratings.Best(5) == Grade.A, "One loss upgrades to A once");
+
+        ratings = store.Load();
+        Check(ratings.Best(5) == Grade.A, "A reloads");
+        game = new Mission();
+        Check(game.SwitchFifthOperation(), "Switch for S run");
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
+        ratings.Record(game);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.S, 0, 5);
+        Check(store.Writes == 3 && ratings.Best(5) == Grade.S, "First try upgrades to S once");
+
+        ratings = store.Load();
+        game = new Mission();
+        Check(game.SwitchFifthOperation(), "Switch for lower run");
+        Play(game, Move.Pass, Move.Observe);
+        ratings.Record(game);
+        game.Restart();
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
+        ratings.Record(game);
+        Check(store.Writes == 3 && ratings.Best(5) == Grade.S, "Lower result does not downgrade S");
+        Check(store.Load().Best(5) == Grade.S, "S reloads");
+        Check(ratings.Best(4) == Grade.S && ratings.Best(2) == Grade.None, "Other ratings are preserved");
+        Check(store.Values["REORDER.v1.op04.complete"] == 1 && store.Values["REORDER.v1.op04.best"] == 3, "Old OP04 values are preserved");
+    }
+
     public static void Run()
     {
+        TestFifthRating();
         GradesSilentInfiltration();
         CountsAcceptedCommandsAndPriorLosses();
         GradesWinsAndResetsRetries();
@@ -173,7 +240,7 @@ internal static class RatingTests
         var ratings = store.Load();
         Check(ratings.Best(0) == Grade.None && ratings.Best(1) == Grade.None && ratings.Best(3) == Grade.B,
             "one invalid value and one failed read do not hide a different operation's saved grade");
-        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(5) == Grade.None,
+        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(6) == Grade.None,
             "training and invalid indices have no grade");
         Check(store.Writes == 0 && store.Values[legacyKey] == 1, "loading never modifies legacy completion");
         WinFirst(new Mission(), ratings);

@@ -50,6 +50,7 @@ public static class MissionTests
             SecondOperationTests.Run();
             ThirdOperationTests.Run();
             FourthOperationTests.Run();
+            FifthOperationTests.Run();
             MenuTests.Run();
             GuideTests.Run();
             ProgressTests.Run();

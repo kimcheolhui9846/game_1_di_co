@@ -258,6 +258,17 @@ internal static class GuideTests
             "advancing to OP04 preserves disabled tactical hints");
         guide.ToggleTactical();
         Check(guide.TacticalEnabled && !guide.Enabled, "OP04 tactical toggle does not restore the OP01 tutorial");
+        guide.ToggleTactical();
+        foreach (Move move in new[] { Move.Pass, Move.Observe, Move.Bypass, Move.Attack, Move.Suppress })
+            Confirm(menu.Game, guide, move);
+        Check(menu.Advance() && menu.Game.FifthOperation && guide.TacticalAvailable && !guide.TacticalEnabled,
+            "OP05 keeps the tactical preference from OP04");
+        foreach (Move move in new[] { Move.Delay, Move.Observe, Move.Attack, Move.Bypass })
+            Confirm(menu.Game, guide, move);
+        guide.ToggleTactical();
+        Check(guide.TacticalEnabled && menu.Game.CanSuppress && !guide.Available, "OP05 keeps the mark");
+        Confirm(menu.Game, guide, Move.Suppress);
+        CheckTacticalUnavailable(guide, true, "OP05 result");
     }
 
     private static void CheckTacticalUnavailable(FirstPlayGuide guide, bool enabled, string context)

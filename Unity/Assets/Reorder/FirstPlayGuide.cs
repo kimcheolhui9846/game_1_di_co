@@ -8,14 +8,14 @@ namespace Reorder
 
         private Mission Game => menu.Game;
         private bool InStandardPlay =>
-            !menu.AtStart && !menu.AtSelector && !Game.Training && !Game.SecondOperation && !Game.ThirdOperation && !Game.FourthOperation;
+            !menu.AtStart && !menu.AtSelector && !Game.Training && !Game.SecondOperation && !Game.ThirdOperation && !Game.FourthOperation && !Game.FifthOperation;
         private bool PassedOpening => Game.History[0] == Move.Pass;
 
         public bool Available => InStandardPlay && Game.Result == Outcome.Active;
         public bool Enabled { get; private set; } = true;
 
         public bool TacticalAvailable => !menu.AtStart && !menu.AtSelector && !Game.Training && Game.Result == Outcome.Active
-            && (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation);
+            && (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation);
         public bool TacticalEnabled { get; private set; } = true;
 
         public int Step => Available && Enabled ? Game.Current switch
