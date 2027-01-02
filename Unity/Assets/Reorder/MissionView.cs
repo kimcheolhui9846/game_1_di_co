@@ -20,6 +20,8 @@ namespace Reorder
         static readonly Color Highlight = Hex("193a38"), Alarm = Hex("32241f");
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
         public Mission Game { get; } = new Mission();
+        readonly CombatMotion motion = new CombatMotion();
+        public CombatFrame MotionFrame => motion.Sample(Game.Revision, Time.unscaledTime);
         Station station;
         float endTime;
         string record;
@@ -48,7 +50,7 @@ namespace Reorder
 
         void Confirm()
         {
-            if (!Game.Confirm() || Game.Result == Outcome.Active) return;
+            if (!motion.Confirm(Game, Time.unscaledTime) || Game.Result == Outcome.Active) return;
             endTime = Time.unscaledTime;
             record = string.Join("   >   ", Game.History.Select(m => Titles[(int)m]));
         }
@@ -132,7 +134,7 @@ namespace Reorder
                 float t = Mathf.Clamp01((Time.unscaledTime - endTime) / .48f);
                 aperture = (1 - Mathf.Pow(1 - t, 3)) * (Game.Result == Outcome.Win ? 1 : -1);
             }
-            station.Paint(Game, aperture);
+            station.Paint(Game, aperture, MotionFrame);
             Box(0, 810, 1920, 3, Rule);
             if (Game.Result == Outcome.Active) Commands();
             else Result();

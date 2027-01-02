@@ -37,6 +37,20 @@ namespace Reorder
 
         internal static Vector2 Point(float x, float y) => origin + new Vector2(x, y) * scale;
 
+        // Clip the camera to the platform. HUD, names and hit testing use the original layout.
+        internal static void BeginStage(float zoom)
+        {
+            GUI.BeginGroup(Pixel(new Rect(0, 212, 1920, 598)));
+            origin = -new Vector2(1320 * zoom, 212 + 525 * zoom) * scale;
+            scale *= 1 + zoom;
+        }
+
+        internal static void EndStage()
+        {
+            GUI.EndGroup();
+            Layout(Screen.width, Screen.height);
+        }
+
         internal static Rect Pixel(Rect r)
         {
             var a = Point(r.xMin, r.yMin);

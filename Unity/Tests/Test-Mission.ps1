@@ -22,7 +22,12 @@ $mono = Join-Path $monoRoot 'bin\mono.exe'
 $compiler = Join-Path $monoRoot 'lib\mono\4.5\csc.exe'
 $testExe = Join-Path ([IO.Path]::GetTempPath()) ("reorder-tests-" + [guid]::NewGuid().ToString('N') + ".exe")
 try {
-    & $mono $compiler /nologo /warnaserror+ "/out:$testExe" "$project\Assets\Reorder\Mission.cs" "$PSScriptRoot\MissionTests.cs"
+    $sources = @(
+        "$project\Assets\Reorder\Mission.cs"
+        "$project\Assets\Reorder\CombatMotion.cs"
+        "$PSScriptRoot\MissionTests.cs"
+    )
+    & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
     & $mono $testExe
     if ($LASTEXITCODE -ne 0) { throw "Mission tests failed ($LASTEXITCODE)." }
