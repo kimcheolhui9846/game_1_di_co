@@ -8,6 +8,41 @@ namespace Reorder
     public enum Move { None, Delay, Bypass, Pass, Observe, Attack, Suppress, Close }
     public enum Outcome { Active, Win, Loss }
 
+    internal readonly struct ReviewState
+    {
+        internal ReviewState(IReadOnlyList<Actor> order, Actor current, int charge,
+            int round, Move blockedOpener, Outcome result)
+        {
+            Order = order;
+            Current = current;
+            Charge = charge;
+            Round = round;
+            BlockedOpener = blockedOpener;
+            Result = result;
+        }
+
+        internal IReadOnlyList<Actor> Order { get; }
+        internal Actor Current { get; }
+        internal int Charge { get; }
+        internal int Round { get; }
+        internal Move BlockedOpener { get; }
+        internal Outcome Result { get; }
+    }
+
+    internal readonly struct ReviewStep
+    {
+        internal ReviewStep(ReviewState before, Move move, ReviewState after)
+        {
+            Before = before;
+            Move = move;
+            After = after;
+        }
+
+        internal ReviewState Before { get; }
+        internal Move Move { get; }
+        internal ReviewState After { get; }
+    }
+
     // These tables are immutable and contain no per-play state.
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -34,7 +69,14 @@ namespace Reorder
         private int turnIndex;
         private int selectedRevision;
         private Move counteredOpener;
+        private readonly List<ReviewStep> reviewSteps = new List<ReviewStep>();
 
+        public Mission()
+        {
+            ReviewSteps = reviewSteps.AsReadOnly();
+        }
+
+        internal IReadOnlyList<ReviewStep> ReviewSteps { get; }
         public Actor Current => Result == Outcome.Active ? Order[turnIndex] : Actor.None;
         public Outcome Result { get; private set; } = Outcome.Active;
         public int Revision { get; private set; }
@@ -159,6 +201,7 @@ namespace Reorder
             if (expectedRevision != Revision || !CanPlay(move))
                 return false;
 
+            ReviewState before = CaptureReviewState();
             bool breaksShield = ShieldUp && Current == Actor.Raven && move == Move.Attack
                 && History[History.Count - 1] == Move.Attack;
             bool marksWeakness = ThirdOperation && !ThirdFinalRound && Current == Actor.Aria
@@ -201,6 +244,8 @@ namespace Reorder
             }
 
             History = history.AsReadOnly();
+            // Capture this attempt's lock before training selects a lock for the next attempt.
+            reviewSteps.Add(new ReviewStep(before, move, CaptureReviewState()));
             if (Training && Result != Outcome.Active)
             {
                 // Both outcomes count. Replace the oldest opener only after an attempt ends.
@@ -220,10 +265,17 @@ namespace Reorder
             Charge = 1;
             Result = Outcome.Active;
             History = NoMoves;
+            reviewSteps.Clear();
             counteredOpener = Move.None;
             ThirdFinalRound = false;
             FourthFinalRound = false;
             Revision++;
+        }
+
+        private ReviewState CaptureReviewState()
+        {
+            bool finalRound = ThirdFinalRound || FourthFinalRound || (SecondOperation && !ShieldUp);
+            return new ReviewState(Order, Current, Charge, finalRound ? 2 : 1, BlockedOpener, Result);
         }
 
         private bool CanPlay(Move move) => Choices.Contains(move)

@@ -55,6 +55,7 @@ public static class MissionTests
             ProgressTests.Run();
             RatingTests.Run();
             SettingsTests.Run();
+            ReviewTests.Run();
             return 0;
         }
         catch (Exception error)
