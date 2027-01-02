@@ -9,12 +9,9 @@ namespace Reorder
     internal sealed class OperationRatings
     {
         private const int MaxRetries = 999;
-        private static readonly string[] Keys =
-            { "REORDER.v1.op01.best", "REORDER.v1.op02.best", "REORDER.v1.op03.best", "REORDER.v1.op04.best", "REORDER.v1.op05.best", "REORDER.v1.op06.best" };
-
-        private readonly Grade[] best = new Grade[Keys.Length];
-        private readonly Grade[] persisted = new Grade[Keys.Length];
-        private readonly int[] retries = new int[Keys.Length];
+        private readonly Grade[] best = new Grade[OperationCatalog.RecordCount];
+        private readonly Grade[] persisted = new Grade[OperationCatalog.RecordCount];
+        private readonly int[] retries = new int[OperationCatalog.RecordCount];
         private readonly Func<string, int, bool> save;
         private readonly ConditionalWeakTable<Mission, RecordedRevision> recorded =
             new ConditionalWeakTable<Mission, RecordedRevision>();
@@ -27,8 +24,13 @@ namespace Reorder
         internal OperationRatings(Func<string, int> read, Func<string, int, bool> save)
         {
             this.save = save;
-            for (int index = 0; index < Keys.Length; index++)
-                best[index] = persisted[index] = ReadGrade(read, Keys[index]);
+            for (int i = 0; i < OperationCatalog.RowCount; i++)
+            {
+                var operation = OperationCatalog.At(i);
+                int slot = operation.RecordSlot;
+                if (slot >= 0)
+                    best[slot] = persisted[slot] = ReadGrade(read, operation.BestKey);
+            }
         }
 
         internal Grade LastGrade { get; private set; }
@@ -37,7 +39,7 @@ namespace Reorder
 
         internal Grade Best(int menuIndex)
         {
-            int slot = OperationMenu.RecordSlot(menuIndex);
+            int slot = OperationCatalog.RecordSlot(menuIndex);
             return slot >= 0 ? best[slot] : Grade.None;
         }
 
@@ -51,14 +53,15 @@ namespace Reorder
                 return;
             last.Value = game.Revision;
 
-            if (game.Training)
+            var operation = OperationCatalog.ForMission(game);
+            int index = operation.RecordSlot;
+            if (index < 0)
             {
                 LastGrade = Grade.None;
                 LastRetries = LastCommands = 0;
                 return;
             }
 
-            int index = OperationMenu.RecordSlot(game);
             LastRetries = retries[index];
             LastCommands = game.History.Count(move => move != Move.Close);
             if (game.Result == Outcome.Loss)
@@ -77,7 +80,7 @@ namespace Reorder
             retries[index] = 0;
             if (LastGrade > best[index])
                 best[index] = LastGrade;
-            SaveBest(index);
+            SaveBest(index, operation.BestKey);
         }
 
         private static Grade ReadGrade(Func<string, int> read, string key)
@@ -93,14 +96,14 @@ namespace Reorder
             }
         }
 
-        private void SaveBest(int index)
+        private void SaveBest(int index, string key)
         {
             if (best[index] <= persisted[index])
                 return;
 
             try
             {
-                if (save(Keys[index], (int)best[index]))
+                if (save(key, (int)best[index]))
                     persisted[index] = best[index];
             }
             catch (Exception)

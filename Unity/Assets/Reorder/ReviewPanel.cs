@@ -79,10 +79,6 @@ namespace Reorder
 
         static string LockName(Move move) => move == Move.Delay ? "지연 차단" : "우회 차단";
 
-        internal static string Operation(Mission game) =>
-            game.SixthOperation ? "과부하" : game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
-                : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
-
         private static bool HasOrder(ReviewState state)
         {
             if (state.Order == null || state.Order.Count != 4) return false;
@@ -99,7 +95,7 @@ namespace Reorder
             Slab(new Rect(240, 116, 1440, 848), Night, Rule, 26);
             Box(304, 116, 132, 6, Mint);
             Label("전투 복기", new Rect(304, 158, 270, 66), 44, Paper);
-            Label(Operation(game), new Rect(546, 165, 440, 56), 28, Muted);
+            Label(OperationCatalog.ForMission(game).Name, new Rect(546, 165, 440, 56), 28, Muted);
             for (int i = 0; i < count; i++)
                 Box(1440 - (count - i) * 59, 188, 48, 8, i == index ? Mint : Rule);
             Label($"{index + 1}  /  {count}", new Rect(1460, 155, 156, 72), 36, Mint, Right);

@@ -4,32 +4,13 @@ namespace Reorder
     {
         private enum Screen { Start, Selector, Gameplay }
 
-        private const int NormalIndex = 0;
-        private const int SecondOperationIndex = 1;
-        private const int TrainingIndex = 2;
-        internal const int ThirdOperationIndex = 3;
-        internal const int FourthOperationIndex = 4;
-        internal const int FifthOperationIndex = 5;
-        internal const int SixthOperationIndex = 6;
-        private const int ChoiceCount = SixthOperationIndex + 1;
+        internal const int ThirdOperationIndex = OperationCatalog.ThirdOperationIndex;
+        internal const int FourthOperationIndex = OperationCatalog.FourthOperationIndex;
+        internal const int FifthOperationIndex = OperationCatalog.FifthOperationIndex;
+        internal const int SixthOperationIndex = OperationCatalog.SixthOperationIndex;
 
-        // Saved operations are contiguous. The training row has no saved slot.
-        internal static int RecordSlot(int menuIndex) => menuIndex switch
-        {
-            NormalIndex => 0,
-            SecondOperationIndex => 1,
-            ThirdOperationIndex => 2,
-            FourthOperationIndex => 3,
-            FifthOperationIndex => 4,
-            SixthOperationIndex => 5,
-            _ => -1
-        };
-
-        private static int MenuIndex(Mission game) => game.Training ? TrainingIndex
-            : game.SixthOperation ? SixthOperationIndex : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex
-            : game.ThirdOperation ? ThirdOperationIndex : game.SecondOperation ? SecondOperationIndex : NormalIndex;
-
-        internal static int RecordSlot(Mission game) => RecordSlot(MenuIndex(game));
+        internal static int RecordSlot(int menuIndex) => OperationCatalog.RecordSlot(menuIndex);
+        internal static int RecordSlot(Mission game) => OperationCatalog.ForMission(game).RecordSlot;
 
         private Screen screen;
 
@@ -37,7 +18,7 @@ namespace Reorder
         internal ChallengeRun Challenge { get; } = new ChallengeRun();
         public bool AtStart => screen == Screen.Start;
         public bool AtSelector => screen == Screen.Selector;
-        public int SelectedIndex { get; private set; } = NormalIndex;
+        public int SelectedIndex { get; private set; } = OperationCatalog.NormalIndex;
         public bool CanReturn => screen == Screen.Gameplay && (Game.History.Count == 0 || Game.Result != Outcome.Active);
         internal bool NeedsAbandonConfirmation => CanReturn && Challenge.Active && !Challenge.Finished
             && (RecordSlot(Game) != 0 || Challenge.Losses != 0 || Game.History.Count != 0);
@@ -55,7 +36,7 @@ namespace Reorder
                 return false;
 
             if (!Challenge.Active)
-                SelectedIndex = MenuIndex(Game);
+                SelectedIndex = OperationCatalog.MenuIndex(Game);
             return true;
         }
 
@@ -79,7 +60,7 @@ namespace Reorder
 
         public bool Select(int index)
         {
-            if (!AtSelector || index < NormalIndex || index >= ChoiceCount)
+            if (!AtSelector || index < 0 || index >= OperationCatalog.RowCount)
                 return false;
 
             SelectedIndex = index;
@@ -89,7 +70,7 @@ namespace Reorder
         public void Step(int direction)
         {
             if (AtSelector && (direction == -1 || direction == 1))
-                SelectedIndex = (SelectedIndex + direction + ChoiceCount) % ChoiceCount;
+                SelectedIndex = (SelectedIndex + direction + OperationCatalog.RowCount) % OperationCatalog.RowCount;
         }
 
         public bool Launch()
@@ -125,7 +106,7 @@ namespace Reorder
 
             if (Challenge.Finished)
             {
-                if (!ToggleOperation(MenuIndex(Game)))
+                if (!ToggleOperation(OperationCatalog.MenuIndex(Game)))
                     return false;
                 Challenge.Reset(true, Challenge.Course);
             }
@@ -139,8 +120,8 @@ namespace Reorder
 
         private bool ToggleOperation(int index) => index switch
         {
-            SecondOperationIndex => Game.SwitchOperation(),
-            TrainingIndex => Game.SwitchMode(),
+            OperationCatalog.SecondOperationIndex => Game.SwitchOperation(),
+            OperationCatalog.TrainingIndex => Game.SwitchMode(),
             ThirdOperationIndex => Game.SwitchThirdOperation(),
             FourthOperationIndex => Game.SwitchFourthOperation(),
             FifthOperationIndex => Game.SwitchFifthOperation(),
@@ -154,8 +135,8 @@ namespace Reorder
 
         private bool ExitGameplay()
         {
-            int index = MenuIndex(Game);
-            if (index == NormalIndex)
+            int index = OperationCatalog.MenuIndex(Game);
+            if (index == OperationCatalog.NormalIndex)
                 Game.Restart();
             else if (!ToggleOperation(index))
                 return false;
