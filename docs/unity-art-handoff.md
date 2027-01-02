@@ -80,4 +80,4 @@ powershell.exe -NoProfile -File .\Unity\Tools\Test-ArtDelivery.ps1
 - [ ] 첫 작전에서 차례 넘김과 일반 공격을 확인합니다. 재도전한 뒤 우회 → 약점 관측 → 제압으로 이어 가며 손과 장비, 워든 피격, 대기 자세로 돌아갈 때의 연결을 봅니다.
 - [ ] 720p와 1080p에서 임시 원화가 순간적으로 섞이거나 관절이 벌어지지 않는지 확인합니다.
 
-[시작 화면](../Unity/Assets/Reorder/TitleScreen.cs)과 [전투 화면](../Unity/Assets/Reorder/Station.cs)이 전신과 배경을 불러옵니다. 표의 회전 중심은 [CombatPose.cs](../Unity/Assets/Reorder/CombatPose.cs)의 320×480 좌표를 납품 크기에 맞춰 두 배로 환산했습니다. 기존 [SVG 변환 도구](../Unity/Tools/render_motion.gd)는 임시 SVG의 그룹 순서에 의존하며 실행하면 기본 경로의 `motion.png`를 덮어씁니다. 새 PNG 납품에는 실행하지 마세요.
+원화 여섯 장의 경로는 [Artwork.cs](../Unity/Assets/Reorder/Artwork.cs)에서 확인합니다. [시작 화면](../Unity/Assets/Reorder/TitleScreen.cs)과 [전투 화면](../Unity/Assets/Reorder/Station.cs)은 같은 전신과 배경을 각자 화면에 맞게 배치합니다. 표의 회전 중심은 [CombatPose.cs](../Unity/Assets/Reorder/CombatPose.cs)의 320×480 좌표를 납품 크기에 맞춰 두 배로 환산했습니다. 기존 [SVG 변환 도구](../Unity/Tools/render_motion.gd)는 임시 SVG의 그룹 순서에 의존하며 실행하면 기본 경로의 `motion.png`를 덮어씁니다. 새 PNG 납품에는 실행하지 마세요.
