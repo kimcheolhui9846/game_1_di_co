@@ -18,6 +18,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check title menu")]
         public static void RunMenu() => Start(ExerciseMenu);
 
+        [MenuItem("REORDER/Check first play guide")]
+        public static void RunGuide() => Start(ExerciseGuide);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
@@ -61,6 +64,80 @@ namespace Reorder.Editor
         {
             Pointer(view, EventType.MouseDown, x, y, count);
             Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseGuide(MissionView view)
+        {
+            yield return null;
+            var game = view.Game;
+            Key(KeyCode.H); Key(KeyCode.Return); Key(KeyCode.H);
+            yield return null;
+            Check(view.AtSelector && view.GuideStep == 0, "no guide on selector");
+            Key(KeyCode.Return);
+            yield return null;
+            Check(view.GuideStep == 1 && game.Revision == 0, "fresh first operation has a guide");
+            Rect box = view.GuideBounds;
+            Check(box.xMin > view.ScreenPoint(1596, 0).x && box.yMax < view.ScreenPoint(0, 882).y &&
+                box.yMin > view.ScreenPoint(0, 813).y && box.xMax <= Screen.width, "guide control separation");
+            Click(view, 1740, 878);
+            Key(KeyCode.Alpha1);
+            yield return null;
+            Check(view.GuideStep == 1 && game.Target == Actor.Warden, "gap before confirm is inert");
+            Send(KeyCode.H, EventType.KeyDown); Send(KeyCode.H, EventType.KeyDown);
+            yield return null;
+            Check(view.GuideStep == 0 && game.Selected == Move.Delay && game.Charge == 1, "held H hides once");
+            Send(KeyCode.H, EventType.KeyUp);
+            Click(view, 1740, 846); Click(view, 1740, 846, 2);
+            yield return null;
+            Check(view.GuideStep == 1 && !view.GuideWarning && game.Revision == 0 &&
+                game.Target == Actor.Warden && view.GetComponent<AudioSource>().clip == null, "toggle preserves preview");
+            Key(KeyCode.Escape); Key(KeyCode.Alpha3);
+            yield return null;
+            Check(view.GuideWarning && view.GuideStep == 1, "pass warning");
+            Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.GuideWarning && game.Selected == Move.None, "cancel restores guidance");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return);
+            yield return null;
+            Check(view.GuideStep == 2 && view.GuideWarning, "warden before Raven");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(game.Result == Outcome.Loss && view.GuideStep == 0, "loss hides guide");
+            Key(KeyCode.H); Key(KeyCode.R);
+            yield return null;
+            Check(view.GuideStep == 1, "loss retry and result H");
+            Key(KeyCode.N); Key(KeyCode.H);
+            yield return null;
+            Check(game.SecondOperation && view.GuideStep == 0, "OP02 unaffected");
+            Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.H);
+            yield return null;
+            Check(game.Training && view.GuideStep == 0, "training unaffected");
+            Key(KeyCode.T); Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Check(view.GuideStep == 2 && !view.GuideWarning, "reordered Aria turn");
+            Key(KeyCode.Alpha2); Key(KeyCode.Return); Key(KeyCode.Alpha1);
+            yield return null;
+            Check(view.GuideStep == 3 && view.GuideWarning && game.Selected == Move.None, "locked suppression");
+            Key(KeyCode.Alpha2); Key(KeyCode.Return); Key(KeyCode.R);
+            yield return null;
+            Check(view.GuideStep == 1, "second loss keeps guide");
+            Key(KeyCode.Alpha1); Click(view, 1740, 846); Key(KeyCode.Return);
+            yield return null;
+            Check(view.GuideStep == 0 && game.Current == Actor.Aria && game.History.Count == 1,
+                "click then Enter confirms once");
+            Key(KeyCode.H); Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(view.GuideStep == 3 && !view.GuideWarning && game.CanSuppress, "observed weakness");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(game.Result == Outcome.Win && view.GuideStep == 0, "guide completed");
+            Key(KeyCode.M); Key(KeyCode.Return);
+            yield return null;
+            Check(!view.AtSelector && view.GuideStep == 0 && game.History.Count == 0, "re-entry after win");
+            Key(KeyCode.H);
+            yield return null;
+            Check(view.GuideStep == 1, "manual restore");
+            Debug.Log("PASS REORDER guide: boundaries, toggles, previews, three steps, retries and completion.");
         }
 
         static IEnumerator ExerciseMenu(MissionView view)
