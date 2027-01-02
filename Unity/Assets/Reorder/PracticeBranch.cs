@@ -48,6 +48,7 @@ namespace Reorder
                 2 => scratch.SwitchThirdOperation(),
                 3 => scratch.SwitchFourthOperation(),
                 4 => scratch.SwitchFifthOperation(),
+                5 => scratch.SwitchSixthOperation(),
                 _ => false
             };
             if (!configured)
@@ -81,6 +82,6 @@ namespace Reorder
         private static bool SameState(ReviewState a, ReviewState b) =>
             a.Current == b.Current && a.Charge == b.Charge && a.Round == b.Round
             && a.BlockedOpener == b.BlockedOpener && a.Result == b.Result
-            && a.MarkActive == b.MarkActive && a.Order.SequenceEqual(b.Order);
+            && a.MarkActive == b.MarkActive && a.Overload == b.Overload && a.Order.SequenceEqual(b.Order);
     }
 }

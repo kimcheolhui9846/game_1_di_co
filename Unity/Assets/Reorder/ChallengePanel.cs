@@ -24,7 +24,7 @@ namespace Reorder
             int size = losses == ChallengeRun.MaxLosses ? 21 : 24;
             Label(Best(losses), new Rect(322, 166, 224, 69), size, losses.HasValue ? Mint : Muted, TextAnchor.MiddleRight);
             Slab(Start, Hover(Start) ? Mint : Panel, Mint);
-            Label("연속 도전   [ C ]", Start, 28, Hover(Start) ? Night : Mint, Center);
+            Label("연속 도전 01~05 [C]", Start, 23, Hover(Start) ? Night : Mint, Center);
         }
 
         internal static void ConfirmExit(string status)

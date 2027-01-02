@@ -36,14 +36,15 @@ internal static class MenuTests
 
         Check(menu.Start() && !menu.AtStart && menu.AtSelector, "Start opens the selector");
         Check(!menu.Start() && !menu.ReturnToMenu() && !menu.CanReturn, "selector guards Start and Return");
-        Check(!menu.Select(-1) && !menu.Select(6) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(!menu.Select(-1) && !menu.Select(7) && menu.SelectedIndex == 0, "invalid choices are inert");
+        Check(menu.Select(6) && menu.SelectedIndex == 6 && menu.Select(0), "key 7 selects OP06");
         Check(menu.Select(5) && menu.SelectedIndex == 5 && menu.Select(0), "key 6 selects OP05");
-        Check(Enumerable.Range(0, 6).Select(OperationMenu.RecordSlot).SequenceEqual(new[] { 0, 1, -1, 2, 3, 4 }),
-            "key 3 remains training and key 6 has the fifth save slot");
+        Check(Enumerable.Range(0, 7).Select(OperationMenu.RecordSlot).SequenceEqual(new[] { 0, 1, -1, 2, 3, 4, 5 }),
+            "key 3 remains training and keys 6 and 7 have the fifth and sixth save slots");
         menu.Step(-1);
-        Check(menu.SelectedIndex == 5, "previous wraps from OP01 to OP05");
+        Check(menu.SelectedIndex == 6, "previous wraps from OP01 to OP06");
         menu.Step(1);
-        Check(menu.SelectedIndex == 0, "next wraps from OP05 to OP01");
+        Check(menu.SelectedIndex == 0, "next wraps from OP06 to OP01");
         Check(menu.Select(1) && menu.Back() && menu.AtStart && !menu.AtSelector,
             "Back returns from the selector to Start");
         Check(menu.Start() && menu.SelectedIndex == 1 && menu.Game.Revision == 0,
@@ -279,9 +280,16 @@ internal static class MenuTests
         CheckDeniedReturn(menu, 5, Move.None, Move.Delay, Move.Observe, Move.Attack);
         CheckDeniedAdvance(menu);
         Play(game, Move.Bypass, Move.Suppress);
-        Check(game.Result == Outcome.Win, "OP05 ends the campaign at a win");
+        Check(game.Result == Outcome.Win, "OP05 victory");
+        CheckAdvance(menu, 6);
+        Check(game.SixthOperation && !game.FifthOperation, "normal OP05 advances to OP06");
+        Play(game, Move.Bypass, Move.Attack, Move.Attack, Move.Pass, Move.Observe, Move.Suppress);
+        Check(game.Result == Outcome.Win, "OP06 rescue");
         CheckDeniedAdvance(menu);
-        CheckReturn(menu, 5);
+        CheckReturn(menu, 6);
+        Check(menu.Launch() && game.SixthOperation && game.Pick(Move.Delay), "direct OP06 preview");
+        CheckReturn(menu, 6);
+        Check(menu.Select(5), "return to OP05");
         Check(menu.Launch() && game.FifthOperation && game.Pick(Move.Bypass), "direct OP05 preview");
         CheckReturn(menu, 5);
         Check(menu.Launch(), "re-enter OP05");
@@ -398,7 +406,7 @@ internal static class MenuTests
             "return opens the selector at the last gameplay mode");
         Check(ReferenceEquals(menu.Game, game) && game.Revision == revision + 1 && !game.Training
             && !game.SecondOperation && !game.ShieldUp && !game.ThirdOperation && !game.ThirdFinalRound
-            && !game.FourthOperation && !game.FourthFinalRound && !game.FifthOperation && !game.FifthFinalRound
+            && !game.FourthOperation && !game.FourthFinalRound && !game.FifthOperation && !game.FifthFinalRound && !game.SixthOperation && !game.SixthFinalRound
             && game.BlockedOpener == Move.None,
             "return normalizes the same mission with exactly one revision change");
         Check(game.Result == Outcome.Active && game.Current == Actor.Lucid && game.Charge == 1

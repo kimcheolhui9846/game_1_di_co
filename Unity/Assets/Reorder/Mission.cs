@@ -7,11 +7,13 @@ namespace Reorder
     public enum Actor { Lucid, Aria, Warden, Raven, None }
     public enum Move { None, Delay, Bypass, Pass, Observe, Attack, Suppress, Close }
     public enum Outcome { Active, Win, Loss }
+    public enum OverloadPhase { None, Exposed, Offline, Rebooted, Vulnerable }
 
     internal readonly struct ReviewState
     {
         internal ReviewState(IReadOnlyList<Actor> order, Actor current, int charge,
-            int round, Move blockedOpener, Outcome result, bool markActive)
+            int round, Move blockedOpener, Outcome result, bool markActive,
+            OverloadPhase overload = OverloadPhase.None)
         {
             Order = order;
             Current = current;
@@ -20,6 +22,7 @@ namespace Reorder
             BlockedOpener = blockedOpener;
             Result = result;
             MarkActive = markActive;
+            Overload = overload;
         }
 
         internal IReadOnlyList<Actor> Order { get; }
@@ -29,6 +32,7 @@ namespace Reorder
         internal Move BlockedOpener { get; }
         internal Outcome Result { get; }
         internal bool MarkActive { get; }
+        internal OverloadPhase Overload { get; }
     }
 
     internal readonly struct ReviewStep
@@ -85,7 +89,8 @@ namespace Reorder
         public int Charge { get; private set; } = 1;
         public Move Selected { get; private set; }
         public IReadOnlyList<Actor> Order { get; private set; } = InitialOrder;
-        public IReadOnlyList<Actor> DisplayOrder => Target == Actor.None ? Order : OrderFor(Selected);
+        public IReadOnlyList<Actor> DisplayOrder => DelaysRecovery(Selected) ? Reordered
+            : Target == Actor.None ? Order : OrderFor(Selected);
         public Actor Target => Selected switch
         {
             Move.Delay => Actor.Warden,
@@ -108,6 +113,8 @@ namespace Reorder
             {
                 if (ShieldUp || Current != Actor.Raven)
                     return false;
+                if (SixthOperation)
+                    return Overload == OverloadPhase.Vulnerable;
                 if (FifthOperation)
                     return MarkActive;
 
@@ -122,7 +129,8 @@ namespace Reorder
         public bool ShieldUp => SecondOperation && counteredOpener == Move.None;
         public Move BlockedOpener => DelayResisted || FourthFinalRound || FifthFinalRound ? Move.Delay
             : ThirdFinalRound ? Move.Bypass : counteredOpener;
-        public bool CanSwitchOperation => !Training && !ThirdOperation && !FourthOperation && !FifthOperation && CanChangeOperation;
+        public bool CanSwitchOperation => !Training && !ThirdOperation && !FourthOperation && !FifthOperation
+            && !SixthOperation && CanChangeOperation;
         private bool CanChangeOperation => History.Count == 0 || Result != Outcome.Active;
 
         public bool SwitchOperation()
@@ -140,7 +148,7 @@ namespace Reorder
 
         public bool SwitchThirdOperation()
         {
-            if (Training || SecondOperation || FourthOperation || FifthOperation || !CanChangeOperation)
+            if (Training || SecondOperation || FourthOperation || FifthOperation || SixthOperation || !CanChangeOperation)
                 return false;
 
             ThirdOperation = !ThirdOperation;
@@ -153,7 +161,7 @@ namespace Reorder
 
         public bool SwitchFourthOperation()
         {
-            if (Training || SecondOperation || ThirdOperation || FifthOperation || !CanChangeOperation)
+            if (Training || SecondOperation || ThirdOperation || FifthOperation || SixthOperation || !CanChangeOperation)
                 return false;
 
             FourthOperation = !FourthOperation;
@@ -167,7 +175,7 @@ namespace Reorder
 
         public bool SwitchFifthOperation()
         {
-            if (Training || SecondOperation || ThirdOperation || FourthOperation || !CanChangeOperation)
+            if (Training || SecondOperation || ThirdOperation || FourthOperation || SixthOperation || !CanChangeOperation)
                 return false;
 
             FifthOperation = !FifthOperation;
@@ -175,17 +183,32 @@ namespace Reorder
             return true;
         }
 
-        internal bool CanAdvanceOperation => !Training && !FifthOperation && Result == Outcome.Win;
+        public bool SixthOperation { get; private set; }
+        public bool SixthFinalRound { get; private set; }
+        public OverloadPhase Overload { get; private set; }
+
+        public bool SwitchSixthOperation()
+        {
+            if (Training || SecondOperation || ThirdOperation || FourthOperation || FifthOperation || !CanChangeOperation)
+                return false;
+
+            SixthOperation = !SixthOperation;
+            Restart();
+            return true;
+        }
+
+        internal bool CanAdvanceOperation => !Training && !SixthOperation && Result == Outcome.Win;
 
         internal bool AdvanceOperation()
         {
             if (!CanAdvanceOperation)
                 return false;
 
+            SixthOperation = FifthOperation;
             FifthOperation = FourthOperation;
             FourthOperation = ThirdOperation;
             ThirdOperation = SecondOperation;
-            SecondOperation = !ThirdOperation && !FourthOperation && !FifthOperation;
+            SecondOperation = !ThirdOperation && !FourthOperation && !FifthOperation && !SixthOperation;
             Restart();
             return true;
         }
@@ -194,7 +217,7 @@ namespace Reorder
         public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
         public int SampleCount { get; private set; }
         public bool DelayResisted => Training && RecentOpeners.Count(move => move == Move.Delay) >= 2;
-        public bool CanSwitchMode => !SecondOperation && !ThirdOperation && !FourthOperation && !FifthOperation &&
+        public bool CanSwitchMode => !SecondOperation && !ThirdOperation && !FourthOperation && !FifthOperation && !SixthOperation &&
             (Current == Actor.Lucid || Result != Outcome.Active);
 
         public bool SwitchMode()
@@ -239,6 +262,10 @@ namespace Reorder
                 && move == Move.Observe && History[0] == Move.Pass;
             bool removesDecoy = FifthOperation && !FifthFinalRound && Current == Actor.Raven
                 && move == Move.Attack && History.Count == 2 && History[0] == Move.Delay && History[1] == Move.Observe;
+            bool startsOverload = Overload == OverloadPhase.Exposed && Current == Actor.Aria && move == Move.Attack;
+            bool exposesWarden = SixthOperation && !SixthFinalRound && Current == Actor.Raven
+                && move == Move.Attack && History.Count == 1 && History[0] == Move.Bypass;
+            bool delaysRecovery = DelaysRecovery(move);
             if (MarkActive && (Current == Actor.Aria || (Current == Actor.Raven && move == Move.Attack)))
                 MarkActive = false;
             Cancel();
@@ -247,9 +274,18 @@ namespace Reorder
             {
                 Order = OrderFor(move);
                 Charge--;
+                if (SixthFinalRound)
+                    Overload = OverloadPhase.Rebooted;
+            }
+            else if (exposesWarden)
+                Overload = OverloadPhase.Exposed;
+            else if (delaysRecovery)
+            {
+                Order = Reordered;
+                Overload = OverloadPhase.Vulnerable;
             }
 
-            if (breaksShield || marksWeakness || startsTransmission || removesDecoy)
+            if (breaksShield || marksWeakness || startsTransmission || removesDecoy || startsOverload)
             {
                 if (marksWeakness)
                     ThirdFinalRound = true;
@@ -259,6 +295,11 @@ namespace Reorder
                 {
                     FifthFinalRound = true;
                     MarkActive = true;
+                }
+                else if (startsOverload)
+                {
+                    SixthFinalRound = true;
+                    Overload = OverloadPhase.Offline;
                 }
                 else
                     counteredOpener = History[0];
@@ -307,14 +348,17 @@ namespace Reorder
             ThirdFinalRound = false;
             FourthFinalRound = false;
             FifthFinalRound = false;
+            SixthFinalRound = false;
             MarkActive = false;
+            Overload = OverloadPhase.None;
             Revision++;
         }
 
         internal ReviewState CaptureReviewState()
         {
-            bool finalRound = ThirdFinalRound || FourthFinalRound || FifthFinalRound || (SecondOperation && !ShieldUp);
-            return new ReviewState(Order, Current, Charge, finalRound ? 2 : 1, BlockedOpener, Result, MarkActive);
+            bool finalRound = ThirdFinalRound || FourthFinalRound || FifthFinalRound || SixthFinalRound
+                || (SecondOperation && !ShieldUp);
+            return new ReviewState(Order, Current, Charge, finalRound ? 2 : 1, BlockedOpener, Result, MarkActive, Overload);
         }
 
         internal bool CanPlay(Move move) => Choices.Contains(move)
@@ -324,7 +368,10 @@ namespace Reorder
 
         private static bool IsReorder(Move move) => move == Move.Delay || move == Move.Bypass;
 
+        private bool DelaysRecovery(Move move) => move == Move.Observe && Overload == OverloadPhase.Offline
+            && Current == Actor.Aria;
+
         private IReadOnlyList<Actor> OrderFor(Move move) =>
-            (ThirdOperation || FifthOperation) && move == Move.Bypass ? RavenFirst : Reordered;
+            (ThirdOperation || FifthOperation || SixthOperation) && move == Move.Bypass ? RavenFirst : Reordered;
     }
 }

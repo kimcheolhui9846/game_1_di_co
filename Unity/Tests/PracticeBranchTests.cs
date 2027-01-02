@@ -14,7 +14,7 @@ internal static class PracticeBranchTests
         int routes = 0;
         int anchors = 0;
         int continuations = 0;
-        foreach (int row in new[] { 0, 1, 3, 4, 5 })
+        foreach (int row in new[] { 0, 1, 3, 4, 5, 6 })
         {
             var endings = new List<Move[]>();
             FindEndings(row, Array.Empty<Move>(), endings);
@@ -54,7 +54,7 @@ internal static class PracticeBranchTests
             }
         }
 
-        Check(routes == 52 && anchors > routes && continuations > anchors, "exhaustive route coverage");
+        Check(routes == 64 && anchors > routes && continuations > anchors, "exhaustive route coverage");
         Console.WriteLine($"PASS practice: {routes} normal routes, {anchors} losing anchors, {continuations} terminal continuations, guards and isolation");
     }
 
@@ -203,7 +203,7 @@ internal static class PracticeBranchTests
     private static void CheckState(ReviewState actual, ReviewState expected, string description) =>
         Check(actual.Current == expected.Current && actual.Charge == expected.Charge
             && actual.Round == expected.Round && actual.BlockedOpener == expected.BlockedOpener
-            && actual.Result == expected.Result && actual.MarkActive == expected.MarkActive
+            && actual.Result == expected.Result && actual.MarkActive == expected.MarkActive && actual.Overload == expected.Overload
             && actual.Order.SequenceEqual(expected.Order), description);
 
     private static void Check(bool condition, string description)

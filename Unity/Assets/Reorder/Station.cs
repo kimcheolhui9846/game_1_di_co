@@ -89,7 +89,7 @@ namespace Reorder
             Box(1232, 700, 228, 11, bevel);
             bool breached = m.SecondOperation && !m.ShieldUp && !loss;
             bool marked = (m.ThirdFinalRound || m.MarkActive) && !loss;
-            Color signal = win || breached || marked || (m.FourthFinalRound && !loss) ? Mint : Danger;
+            Color signal = win || breached || marked || (!loss && (m.Overload == OverloadPhase.Offline || m.Overload == OverloadPhase.Vulnerable)) || (m.FourthFinalRound && !loss) ? Mint : Danger;
             for (int i = 0; i < 3; i++)
             {
                 Disc(1316 + i * 30, 321, 9, 9, navy);
@@ -97,6 +97,8 @@ namespace Reorder
             }
             Slab(new Rect(1213, 244, 266, 60), Night, signal, 12);
             string sign = win ? "구조 통로" : loss ? "진입 금지" : breached ? "방어막 해제"
+                : m.SixthOperation ? m.Overload == OverloadPhase.Rebooted ? "워든 재가동"
+                    : m.Overload == OverloadPhase.Vulnerable ? "복구 지연" : OverloadText.Status(m.Overload)
                 : m.FifthOperation ? !m.FifthFinalRound ? "가짜 표적" : marked ? "표식 유지" : "표식 소멸"
                 : m.FourthOperation ? m.FourthFinalRound ? "통신 포착" : "감시 중"
                 : m.ThirdOperation ? marked ? "약점 포착" : "약점 은폐"
