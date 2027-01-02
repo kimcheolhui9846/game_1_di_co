@@ -52,6 +52,7 @@ public static class MissionTests
             MenuTests.Run();
             GuideTests.Run();
             ProgressTests.Run();
+            SettingsTests.Run();
             return 0;
         }
         catch (Exception error)

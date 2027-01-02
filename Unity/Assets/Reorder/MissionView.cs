@@ -34,7 +34,12 @@ namespace Reorder
         public bool GuideWarning => guide.Warning;
         public Rect GuideBounds => Pixel(GuideBox);
         readonly CombatMotion motion = new CombatMotion();
-        public CombatFrame MotionFrame => motion.Sample(Game.Revision, Time.unscaledTime);
+        public CombatFrame MotionFrame => motion.Sample(Game.Revision, CombatTime);
+        GameSettings settings;
+        float pausedAt, pausedDuration;
+        bool lostFocus, releasePointer, ignoreClosingClicks;
+        float CombatTime => (settings.IsOpen ? pausedAt : Time.unscaledTime) - pausedDuration;
+        Rect SettingsButton => AtStart || AtSelector ? SettingsPanel.TitleButton : SettingsPanel.BattleButton;
         Station station;
         TitleScreen title;
         CombatAudio sounds;
@@ -49,11 +54,17 @@ namespace Reorder
             station = new Station();
             title = new TitleScreen();
             sounds = new CombatAudio(gameObject);
+            settings = new GameSettings(SettingsPanel.Read, SettingsPanel.Save);
+            sounds.Configure(settings.Volume, settings.Muted);
+            if (settings.HasSaved) SettingsPanel.ApplyDisplay(settings);
             useGUILayout = false;
         }
 
         void OnEnable() => sounds.Enable();
-        void Update() => sounds.Update(Game.Revision, Time.unscaledTime);
+        void Update()
+        {
+            if (!settings.IsOpen) sounds.Update(Game.Revision, CombatTime);
+        }
         void OnDisable() => sounds.Disable();
         void OnDestroy()
         {
@@ -62,14 +73,23 @@ namespace Reorder
         }
         void OnApplicationFocus(bool focused)
         {
+            lostFocus = !focused;
             if (focused) return;
             held.Clear();
-            sounds.Clear();
+            releasePointer = true;
+            if (!settings.IsOpen) sounds.Clear();
         }
         public Vector2 ScreenPoint(float x, float y) => Point(x, y);
 
 #if UNITY_EDITOR
-        public void UseTemporaryProgress() => progress = new OperationProgress(_ => 0, _ => true);
+        public bool SettingsOpen => settings.IsOpen;
+        public void UseTemporaryProgress()
+        {
+            progress = new OperationProgress(_ => 0, _ => true);
+            settings = new GameSettings(() => null, _ => true);
+            sounds.Configure(settings.Volume, settings.Muted);
+            lostFocus = false;
+        }
         public string OperationLabel(int index) => TitleScreen.DisplayName(index, progress);
 #endif
 
@@ -120,7 +140,7 @@ namespace Reorder
         void Confirm()
         {
             Move move = Game.Selected;
-            float now = Time.unscaledTime;
+            float now = CombatTime;
             if (!motion.Confirm(Game, now)) return;
             guide.AfterConfirm();
             sounds.Confirm(move, Game, now);
@@ -147,6 +167,31 @@ namespace Reorder
             record = firstRound = null;
         }
 
+        void OpenSettings()
+        {
+            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+            settings.Open();
+            pausedAt = Time.unscaledTime;
+            sounds.Pause();
+        }
+
+        void CloseSettings(bool apply)
+        {
+            if (lostFocus) return;
+            if (apply)
+            {
+                if (!settings.Apply()) return;
+                sounds.Configure(settings.Volume, settings.Muted);
+                SettingsPanel.ApplyDisplay(settings);
+            }
+            else settings.Cancel();
+            // A second press of Apply or Cancel can land on a command card underneath.
+            ignoreClosingClicks = true;
+            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+            pausedDuration += Time.unscaledTime - pausedAt;
+            sounds.Resume();
+        }
+
         void Keyboard(Event e)
         {
             if (e.type == EventType.KeyUp) { held.Remove(e.keyCode); return; }
@@ -155,11 +200,21 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
-            if (!number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
+            if (!settings.IsOpen && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N) return;
             e.Use();
             if (!held.Add(key)) return;
-            if (AtStart)
+            if (settings.IsOpen)
+            {
+                if (lostFocus) return;
+                if (enter || key == KeyCode.Escape) CloseSettings(enter);
+                else if (key == KeyCode.UpArrow) settings.Step(-1);
+                else if (key == KeyCode.DownArrow) settings.Step(1);
+                else if (key == KeyCode.LeftArrow) settings.Adjust(-1);
+                else if (key == KeyCode.RightArrow) settings.Adjust(1);
+            }
+            else if (key == KeyCode.S) OpenSettings();
+            else if (AtStart)
             {
                 if (enter) ChangeScreen(menu.Start());
             }
@@ -199,7 +254,27 @@ namespace Reorder
 
         void Controls(Event e)
         {
+            if (releasePointer)
+            {
+                GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+                releasePointer = false;
+            }
             if (e.isKey) { Keyboard(e); return; }
+            if (ignoreClosingClicks && e.type == EventType.MouseDown)
+            {
+                if (e.clickCount > 1) { e.Use(); return; }
+                ignoreClosingClicks = false;
+            }
+            if (settings.IsOpen)
+            {
+                if (!lostFocus)
+                {
+                    bool? apply = SettingsPanel.Controls(settings);
+                    if (apply.HasValue) CloseSettings(apply.Value);
+                }
+                return;
+            }
+            if (Button(SettingsButton, "설정")) { OpenSettings(); return; }
             if (AtStart || AtSelector)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1) { e.Use(); return; }
@@ -281,12 +356,19 @@ namespace Reorder
             GUI.color = Night;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = previous;
-            if (AtStart || AtSelector) { title.Paint(AtStart, TitleSelection, progress); return; }
+            if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress);
+            else PaintBattle();
+            SettingsPanel.PaintButton(SettingsButton);
+            if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
+        }
+
+        void PaintBattle()
+        {
             Header();
             float aperture = 0;
             if (Game.Result != Outcome.Active)
             {
-                float t = Mathf.Clamp01((Time.unscaledTime - endTime) / .48f);
+                float t = Mathf.Clamp01((CombatTime - endTime) / .48f);
                 aperture = (1 - Mathf.Pow(1 - t, 3)) * (Game.Result == Outcome.Win ? 1 : -1);
             }
             station.Paint(Game, aperture, MotionFrame);
@@ -340,10 +422,9 @@ namespace Reorder
             }
             else if (Game.Training)
                 Label("작전 종료 후 모드 전환", ModeBox, 22, Muted, Center);
-            Label("조작권", new Rect(1586, 20, 96, 56), 24, Muted);
+            Label("조작권", new Rect(1546, 20, 86, 56), 23, Muted);
             Color tint = Game.Charge == 1 ? Mint : Muted;
-            Slab(new Rect(1686, 31, 30, 34), tint, tint, 8);
-            Label(Game.Charge == 1 ? "1 / 1" : "0 / 1", new Rect(1736, 18, 118, 60), 32, tint, Right);
+            Label(Game.Charge == 1 ? "1 / 1" : "0 / 1", new Rect(1628, 18, 74, 60), 26, tint, Right);
 
             for (int i = 0; i < 4; i++)
             {
