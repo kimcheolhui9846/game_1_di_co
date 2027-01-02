@@ -25,6 +25,7 @@ namespace Reorder
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
         readonly OperationMenu menu = new OperationMenu();
         OperationProgress progress;
+        OperationRatings ratings;
         public Mission Game => menu.Game;
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
@@ -86,14 +87,19 @@ namespace Reorder
         public void UseTemporaryProgress()
         {
             progress = new OperationProgress(_ => 0, _ => true);
+            ratings = new OperationRatings(_ => 0, (key, grade) => true);
             settings = new GameSettings(() => null, _ => true);
             sounds.Configure(settings.Volume, settings.Muted);
             lostFocus = false;
         }
-        public string OperationLabel(int index) => TitleScreen.DisplayName(index, progress);
+        public string OperationLabel(int index) => TitleScreen.DisplayName(index, progress, ratings.Best(index));
+        public string BestGrade(int index) => ratings.Best(index).ToString();
+        public string LastGrade => ratings.LastGrade.ToString();
+        public int LastRetries => ratings.LastRetries;
+        public int LastCommands => ratings.LastCommands;
 #endif
 
-        static int ReadCompletion(string key)
+        static int ReadProgress(string key)
         {
             try { return PlayerPrefs.GetInt(key, 0); }
             catch (System.Exception error)
@@ -103,11 +109,11 @@ namespace Reorder
             }
         }
 
-        static bool SaveCompletion(string key)
+        static bool SaveProgress(string key, int value)
         {
             try
             {
-                PlayerPrefs.SetInt(key, 1);
+                PlayerPrefs.SetInt(key, value);
                 PlayerPrefs.Save();
                 return true;
             }
@@ -146,6 +152,7 @@ namespace Reorder
             sounds.Confirm(move, Game, now);
             if (Game.Result == Outcome.Active) return;
             progress.Record(Game);
+            ratings.Record(Game);
             endTime = now;
             bool twoRounds = Game.ThirdFinalRound || (Game.SecondOperation && !Game.ShieldUp);
             firstRound = twoRounds ? FormatMoves(Game.History.Take(3)) : null;
@@ -159,7 +166,10 @@ namespace Reorder
         {
             if (!changed) return;
             if (AtSelector && progress == null)
-                progress = new OperationProgress(ReadCompletion, SaveCompletion);
+            {
+                progress = new OperationProgress(ReadProgress, key => SaveProgress(key, 1));
+                ratings = new OperationRatings(ReadProgress, SaveProgress);
+            }
             // Release any mouse press on the previous screen. Keep keyboard holds until key-up.
             GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
             sounds.Clear();
@@ -356,7 +366,7 @@ namespace Reorder
             GUI.color = Night;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = previous;
-            if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress);
+            if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress, ratings);
             else PaintBattle();
             SettingsPanel.PaintButton(SettingsButton);
             if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
@@ -641,9 +651,22 @@ namespace Reorder
                 : "일반 공격으로는 워든의 폐쇄 명령을 막을 수 없습니다.";
             Box(63, 853, 6, 174, tint);
             Label(win ? "구조 성공" : "구조 실패", new Rect(95, 844, 350, 93), 56, tint);
-            string next = Game.DelayResisted ? "다음 판   ·   지연 잠김" : "다음 판   ·   지연 가능";
-            Label(Game.Training ? next : OperationCode + "   /   END", new Rect(102, 951, 335, 52), 23,
-                Game.Training && Game.DelayResisted ? Danger : Muted);
+            if (Game.Training)
+            {
+                string next = Game.DelayResisted ? "다음 판   ·   지연 잠김" : "다음 판   ·   지연 가능";
+                Label(next, new Rect(102, 951, 335, 52), 23, Game.DelayResisted ? Danger : Muted);
+            }
+            else
+            {
+                if (win)
+                {
+                    var badge = new Rect(369, 856, 68, 68);
+                    Slab(badge, Mint, Mint);
+                    Label(ratings.LastGrade.ToString(), badge, 46, Night, Center);
+                }
+                Label($"재도전 {ratings.LastRetries}회   ·   명령 {ratings.LastCommands}개",
+                    new Rect(100, 951, 340, 52), 24, Muted);
+            }
             Label(why, new Rect(453, 859, 925, 84), 31, Paper);
             if (firstRound == null) Label(record, new Rect(453, 951, 925, 54), 24, Muted);
             else

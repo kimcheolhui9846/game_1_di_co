@@ -26,6 +26,7 @@ try {
         "$project\Assets\Reorder\Mission.cs"
         "$project\Assets\Reorder\OperationMenu.cs"
         "$project\Assets\Reorder\OperationProgress.cs"
+        "$project\Assets\Reorder\OperationRatings.cs"
         "$project\Assets\Reorder\GameSettings.cs"
         "$project\Assets\Reorder\FirstPlayGuide.cs"
         "$project\Assets\Reorder\CombatMotion.cs"
@@ -36,6 +37,7 @@ try {
         "$PSScriptRoot\MenuTests.cs"
         "$PSScriptRoot\GuideTests.cs"
         "$PSScriptRoot\ProgressTests.cs"
+        "$PSScriptRoot\RatingTests.cs"
         "$PSScriptRoot\SettingsTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources

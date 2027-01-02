@@ -11,8 +11,8 @@ namespace Reorder
         internal static Rect Row(int i) => new Rect(128, 300 + 132 * i, 715, 118);
         internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투" };
         static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료" };
-        internal static string DisplayName(int index, OperationProgress progress) =>
-            progress.IsComplete(index) ? CompletedNames[index] : Names[index];
+        internal static string DisplayName(int index, OperationProgress progress, Grade best) =>
+            progress.IsComplete(index) || best != Grade.None ? CompletedNames[index] : Names[index];
         static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03" };
         static readonly string[] Goals = {
             "차례를 바꿔 생존자를 구하세요.",
@@ -41,7 +41,7 @@ namespace Reorder
 
         internal void Release() => Object.Destroy(shade);
 
-        internal void Paint(bool start, int selected, OperationProgress progress)
+        internal void Paint(bool start, int selected, OperationProgress progress, OperationRatings ratings)
         {
             var full = new Rect(0, 0, 1920, 1080);
             if (platform) Sprite(platform, full, Color.white);
@@ -63,7 +63,11 @@ namespace Reorder
             Wordmark(128, 110, .50f);
             Label("작전 선택", new Rect(128, 209, 206, 69), 39, Paper);
             Box(339, 246, 504, 2, Rule);
-            for (int i = 0; i < Names.Length; ++i) Choice(i, i == selected, DisplayName(i, progress));
+            for (int i = 0; i < Names.Length; ++i)
+            {
+                Grade best = ratings.Best(i);
+                Choice(i, i == selected, DisplayName(i, progress, best), best);
+            }
             Slab(BackBox, Hover(BackBox) ? HoverFill : Night, Hover(BackBox) ? Mint : Rule);
             Label("뒤로   ESC", BackBox, 24, Paper, TextAnchor.MiddleCenter);
             Label("↑ ↓  /  1~4   선택      ENTER   시작",
@@ -86,7 +90,7 @@ namespace Reorder
             Line(x, y + 13, x + 14, y - 1, 6, tint);
         }
 
-        static void Choice(int index, bool selected, string name)
+        static void Choice(int index, bool selected, string name, Grade best)
         {
             Rect r = Row(index);
             bool hover = Hover(r);
@@ -98,8 +102,14 @@ namespace Reorder
             Slab(key, fill, accent, 7);
             Label((index + 1).ToString(), key, 30, accent, TextAnchor.MiddleCenter);
             Box(r.x + 111, r.y + 22, 2, 74, selected ? SelectedText : Rule);
-            Label(name, new Rect(r.x + 144, r.y + 6, 338, 57), 36, selected ? Night : Paper);
-            Label(RowTags[index], new Rect(r.x + 490, r.y + 6, 139, 57), 22, accent, TextAnchor.MiddleRight);
+            Label(name, new Rect(r.x + 144, r.y + 6, 300, 57), 36, selected ? Night : Paper);
+            if (best != Grade.None)
+            {
+                var badge = new Rect(r.x + 445, r.y + 13, 94, 43);
+                Slab(badge, Night, selected ? Night : Mint, 8);
+                Label("최고 " + best, badge, 22, Mint, TextAnchor.MiddleCenter);
+            }
+            Label(RowTags[index], new Rect(r.x + 546, r.y + 6, 97, 57), 22, accent, TextAnchor.MiddleRight);
             Label(Goals[index], new Rect(r.x + 145, r.y + 62, 494, 45), 23, selected ? SelectedText : Muted);
             Chevron(r.xMax - 53, r.center.y, accent);
         }
