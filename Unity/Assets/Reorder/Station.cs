@@ -9,18 +9,13 @@ namespace Reorder
         static readonly string[] Numbers = { "01", "02", "03", "04" };
         internal const float RavenScale = 390f / 446;
         const float LucidScale = 350f / 434, AriaScale = 370f / 439, WardenScale = 433f / 446;
-        readonly Texture2D lucid, aria, raven, warden, platform, layers;
+        private readonly Artwork artwork;
         readonly Color navy = Hex("0B1324"), frame = Hex("1B2942"), bevel = Hex("40516D"), door = Hex("253451");
         readonly Color amber = Hex("FFD58A"), pale = Hex("FFF0C4"), orange = Hex("E8842F"), violet = Hex("C9B4FF");
 
-        internal Station()
+        internal Station(Artwork artwork)
         {
-            lucid = Resources.Load<Texture2D>("Reorder/lucid");
-            aria = Resources.Load<Texture2D>("Reorder/aria");
-            raven = Resources.Load<Texture2D>("Reorder/raven");
-            warden = Resources.Load<Texture2D>("Reorder/warden");
-            platform = Resources.Load<Texture2D>("Reorder/platform");
-            layers = Resources.Load<Texture2D>("Reorder/motion");
+            this.artwork = artwork;
         }
 
         internal void Paint(Mission m, float aperture, CombatFrame cue)
@@ -33,12 +28,12 @@ namespace Reorder
                 Backdrop();
                 bool bladeClear = !cue.Active || cue.Action != Move.Suppress || cue.Phase >= .78f;
                 Gate(m, Mathf.Clamp(aperture, -1f, 1f), bladeClear);
-                Character(m, cue, Actor.Lucid, lucid, 330, LucidScale);
-                Character(m, cue, Actor.Aria, aria, 665, AriaScale);
-                Character(m, cue, Actor.Raven, raven, 987, RavenScale);
-                Character(m, cue, Actor.Warden, warden, 1652, WardenScale);
+                Character(m, cue, Actor.Lucid, artwork.Lucid, 330, LucidScale);
+                Character(m, cue, Actor.Aria, artwork.Aria, 665, AriaScale);
+                Character(m, cue, Actor.Raven, artwork.Raven, 987, RavenScale);
+                Character(m, cue, Actor.Warden, artwork.Warden, 1652, WardenScale);
                 SkillSignals.Draw(cue, m.Result);
-                StrikeEffects.Draw(cue, CombatPose.Usable(layers));
+                StrikeEffects.Draw(cue, CombatPose.Usable(artwork.Motion));
             }
             finally
             {
@@ -56,6 +51,7 @@ namespace Reorder
         void Backdrop()
         {
             Rect area = new Rect(0, 212, 1920, 598);
+            Texture2D platform = artwork.Platform;
             if (platform == null) { Box(area.x, area.y, area.width, area.height, Night); return; }
             float top = 347f / 1920 * platform.width, height = 598f / 1920 * platform.width;
             Rect uv = new Rect(0, 1f - (top + height) / platform.height, 1, height / platform.height);
@@ -145,7 +141,7 @@ namespace Reorder
                 ? (cue.Active ? SkillSignals.Ease(.46f, .82f, cue.Phase) : 1f) : 0f;
             Color tint = Color.Lerp(Color.white, new Color(.35f, .38f, .45f, .8f), defeated);
             float top = 735 - 470 * factor;
-            if (cue.Active && actor == Actor.Raven && cue.Source == actor && CombatPose.Usable(layers))
+            if (cue.Active && actor == Actor.Raven && cue.Source == actor && CombatPose.Usable(artwork.Motion))
                 x += CombatPose.Dash(cue.Phase);
             Disc(x, 735, 112 * factor, 19 * factor, new Color(0, 0, 0, .55f));
             if (active || target) Disc(x, 735, 101 * factor, 14 * factor, new Color(accent.r, accent.g, accent.b, active ? .72f : .42f));
@@ -156,7 +152,7 @@ namespace Reorder
                 Disc(x, 735 - 350 * factor, 34 * factor, 40 * factor, body);
                 Slab(new Rect(x - 58 * factor, 735 - 304 * factor, 116 * factor, 304 * factor), body, Night, 24);
             }
-            else if (!CombatPose.Draw(layers, bounds, actor, cue, tint)) Sprite(texture, bounds, tint);
+            else if (!CombatPose.Draw(artwork.Motion, bounds, actor, cue, tint)) Sprite(texture, bounds, tint);
         }
 
         void Nameplate(Mission m, Actor actor, float x, float factor)

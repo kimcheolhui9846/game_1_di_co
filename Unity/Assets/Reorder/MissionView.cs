@@ -76,8 +76,9 @@ namespace Reorder
         {
             Init();
             guide = new FirstPlayGuide(menu);
-            station = new Station();
-            title = new TitleScreen();
+            var artwork = new Artwork();
+            station = new Station(artwork);
+            title = new TitleScreen(artwork);
             sounds = new CombatAudio(gameObject);
             settings = new GameSettings(SettingsPanel.Read, SettingsPanel.Save);
             sounds.Configure(settings.Volume, settings.Muted);

@@ -292,6 +292,18 @@ Play 검사는 훈련 전환, 잠긴 지연 선택과 우회, 재도전 후 잠�
 - `Assets/Reorder/Resources/Reorder`에 기존 배경 및 인물 리소스가 있습니다. 인물은 저장소의 `art/standins` SVG를 Godot 4.5.1에서 두 배 크기인 640×960 PNG로 렌더했습니다. 교체 시 파일명과 발 위치를 유지합니다.
 - `FirstOperation` 장면에서 여섯 작전과 적응 훈련을 모두 실행합니다. Windows 빌드용 에디터 코드는 `Tools/WindowsPlayer.cs`에서 임시 프로젝트로만 복사합니다.
 
+### 원화 로딩과 화면별 책임
+
+`MissionView.Awake`에서 [Artwork](Assets/Reorder/Artwork.cs) 하나를 만들어 시작 화면과 전투 화면에 전달합니다.
+`Artwork`는 `Reorder/` 아래의 원화 여섯 장을 초기화할 때 각각 한 번씩 불러옵니다.
+인물 배치와 이미지가 없을 때의 대체 표시는 각 화면에서 처리하고, 시작 화면은 직접 만든 음영 텍스처만 해제합니다.
+
+저장소 루트에서 다음 명령을 실행하면 Unity를 열지 않고 테스트용 리소스로 로딩 동작을 확인할 수 있습니다.
+
+```powershell
+powershell.exe -NoProfile -File .\Unity\Tests\Test-Artwork.ps1
+```
+
 ### Unity 원화 교체 전 검사
 
 [원화 납품 가이드](../docs/unity-art-handoff.md)에서 전신, 동작 부위 16개와 배경의 규격을 확인하세요.

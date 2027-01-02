@@ -23,17 +23,15 @@ namespace Reorder
             "가짜 표적을 걷어 내고 워든을 제압하세요.",
             "워든을 과부하시켜 구조하세요."
         };
-        readonly Texture2D platform = Resources.Load<Texture2D>("Reorder/platform");
-        readonly Texture2D aria = Resources.Load<Texture2D>("Reorder/aria");
-        readonly Texture2D lucid = Resources.Load<Texture2D>("Reorder/lucid");
-        readonly Texture2D raven = Resources.Load<Texture2D>("Reorder/raven");
+        private readonly Artwork artwork;
         readonly Texture2D shade = new Texture2D(256, 1, TextureFormat.RGBA32, false) {
             wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
         };
         static readonly Color SelectedText = Hex("12433e"), HoverFill = Hex("203842");
 
-        internal TitleScreen()
+        internal TitleScreen(Artwork artwork)
         {
+            this.artwork = artwork;
             for (int x = 0; x < shade.width; x++)
             {
                 float t = Mathf.InverseLerp(83, 173, x);
@@ -47,11 +45,11 @@ namespace Reorder
         internal void Paint(bool start, int selected, OperationProgress progress, OperationRatings ratings)
         {
             var full = new Rect(0, 0, 1920, 1080);
-            if (platform) Sprite(platform, full, Color.white);
+            if (artwork.Platform) Sprite(artwork.Platform, full, Color.white);
             Sprite(shade, full, Night);
-            Agent(aria, 1040, 878, 556);
-            Agent(raven, 1680, 910, 612);
-            Agent(lucid, 1344, 989, 724);
+            Agent(artwork.Aria, 1040, 878, 556);
+            Agent(artwork.Raven, 1680, 910, 612);
+            Agent(artwork.Lucid, 1344, 989, 724);
             if (start)
             {
                 Wordmark(128, 392, .90f);
