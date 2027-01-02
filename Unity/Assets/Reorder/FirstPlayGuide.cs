@@ -14,6 +14,10 @@ namespace Reorder
         public bool Available => InStandardPlay && Game.Result == Outcome.Active;
         public bool Enabled { get; private set; } = true;
 
+        public bool TacticalAvailable => !menu.AtStart && !menu.AtSelector && !Game.Training && Game.Result == Outcome.Active
+            && (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation);
+        public bool TacticalEnabled { get; private set; } = true;
+
         public int Step => Available && Enabled ? Game.Current switch
         {
             Actor.Lucid => 1,
@@ -60,6 +64,12 @@ namespace Reorder
         {
             if (Available)
                 Enabled = !Enabled;
+        }
+
+        public void ToggleTactical()
+        {
+            if (TacticalAvailable)
+                TacticalEnabled = !TacticalEnabled;
         }
 
         public void AfterConfirm()

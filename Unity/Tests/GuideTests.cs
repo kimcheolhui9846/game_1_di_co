@@ -17,7 +17,11 @@ internal static class GuideTests
 
         TogglePreservesPreviewAndPreference();
         ExcludeMenusAndAlternateModes();
+        TacticalTogglePreservesPreview();
+        TacticalPreferenceSurvivesRetryAndMenus();
+        TacticalPreferenceSurvivesAdvancement();
         Console.WriteLine("PASS first-play guide: 8 OP01 routes, previews and warnings, toggle and retry, menu and alternate-mode guards");
+        Console.WriteLine("PASS tactical hints: session default, preview isolation, retry, menus, training and advancement");
     }
 
     private static void Route(Outcome outcome, params Move[] moves)
@@ -72,6 +76,7 @@ internal static class GuideTests
 
         Check(game.Result == outcome, "route reaches the expected outcome");
         CheckHidden(guide, outcome == Outcome.Loss, "OP01 result");
+        CheckTacticalUnavailable(guide, true, "OP01 result with tactical hints enabled");
         game.Restart();
         Check(guide.Available && guide.Enabled == (outcome == Outcome.Loss)
             && guide.Step == (outcome == Outcome.Loss ? 1 : 0), "retry preserves the preference after either result");
@@ -169,6 +174,97 @@ internal static class GuideTests
         CheckHidden(guide, true, "training entered directly from OP01");
         Check(menu.Game.SwitchMode() && menu.Game.SwitchOperation(), "switch to OP02 directly from gameplay");
         CheckHidden(guide, true, "OP02 entered directly from OP01");
+    }
+
+    private static void TacticalTogglePreservesPreview()
+    {
+        var menu = new OperationMenu();
+        var guide = new FirstPlayGuide(menu);
+        CheckTacticalUnavailable(guide, true, "start");
+        Launch(menu, 1);
+        Mission game = menu.Game;
+        Check(guide.TacticalAvailable && guide.TacticalEnabled, "active OP02 starts with tactical hints enabled");
+        Check(game.Pick(Move.Bypass), "preview Bypass in OP02 before toggling tactical hints");
+        int revision = game.Revision;
+        Actor[] order = game.Order.ToArray();
+        Actor[] preview = game.DisplayOrder.ToArray();
+
+        guide.ToggleTactical();
+        Check(guide.TacticalAvailable && !guide.TacticalEnabled && guide.Enabled && !guide.Available,
+            "tactical toggle disables hints independently of the OP01 guide");
+        Check(game.Revision == revision && game.Selected == Move.Bypass && game.Target == Actor.Raven
+            && game.Charge == 1 && game.History.Count == 0 && game.Current == Actor.Lucid && game.Result == Outcome.Active
+            && game.Order.SequenceEqual(order) && game.DisplayOrder.SequenceEqual(preview), "tactical toggle preserves pending preview and gameplay state");
+        guide.ToggleTactical();
+        Check(guide.TacticalEnabled && game.Selected == Move.Bypass && game.DisplayOrder.SequenceEqual(preview),
+            "re-enabling tactical hints keeps the preview");
+    }
+
+    private static void TacticalPreferenceSurvivesRetryAndMenus()
+    {
+        var menu = new OperationMenu();
+        var guide = new FirstPlayGuide(menu);
+        Launch(menu, 1);
+        guide.ToggleTactical();
+        Confirm(menu.Game, guide, Move.Pass);
+        Confirm(menu.Game, guide, Move.Attack);
+        Check(menu.Game.Result == Outcome.Loss, "OP02 reaches a loss");
+        CheckTacticalUnavailable(guide, false, "loss result");
+
+        menu.Game.Restart();
+        Check(guide.TacticalAvailable && !guide.TacticalEnabled, "OP02 retry preserves disabled tactical hints");
+        Check(menu.ReturnToMenu(), "return from OP02 to selector");
+        CheckTacticalUnavailable(guide, false, "selector");
+        Check(menu.Select(2) && menu.Launch(), "launch training");
+        CheckTacticalUnavailable(guide, false, "training");
+        Check(menu.ReturnToMenu() && menu.Select(1) && menu.Launch(), "return to OP02 after training");
+        Check(guide.TacticalAvailable && !guide.TacticalEnabled, "OP02 relaunch preserves disabled tactical hints");
+
+        var newMenu = new OperationMenu();
+        var newGuide = new FirstPlayGuide(newMenu);
+        Launch(newMenu, 1);
+        Check(newGuide.TacticalAvailable && newGuide.TacticalEnabled, "a fresh session defaults to enabled tactical hints");
+    }
+
+    private static void TacticalPreferenceSurvivesAdvancement()
+    {
+        var menu = new OperationMenu();
+        var guide = new FirstPlayGuide(menu);
+        Launch(menu, 1);
+        guide.ToggleTactical();
+        Check(menu.ReturnToMenu() && menu.Select(0) && menu.Launch(), "launch OP01 with tactical hints disabled");
+        CheckTacticalUnavailable(guide, false, "OP01");
+        guide.Toggle();
+        Check(!guide.Enabled && !guide.TacticalEnabled, "OP01 toggle changes only the tutorial preference");
+        guide.Toggle();
+        Check(guide.Enabled, "re-enable the OP01 tutorial before its first win");
+
+        foreach (Move move in new[] { Move.Delay, Move.Observe, Move.Suppress })
+            Confirm(menu.Game, guide, move);
+        Check(menu.Game.Result == Outcome.Win && !guide.Enabled && !guide.TacticalEnabled,
+            "the first OP01 win disables only the tutorial");
+
+        Check(menu.Advance() && menu.Game.SecondOperation && guide.TacticalAvailable && !guide.TacticalEnabled,
+            "advancing to OP02 preserves disabled tactical hints independently of the tutorial");
+        foreach (Move move in new[] { Move.Delay, Move.Attack, Move.Attack, Move.Bypass, Move.Observe, Move.Suppress })
+            Confirm(menu.Game, guide, move);
+        Check(menu.Game.Result == Outcome.Win, "OP02 reaches a win");
+        CheckTacticalUnavailable(guide, false, "win result");
+        Check(menu.Advance() && menu.Game.ThirdOperation && guide.TacticalAvailable && !guide.TacticalEnabled,
+            "advancing to OP03 preserves disabled tactical hints");
+        foreach (Move move in new[] { Move.Bypass, Move.Attack, Move.Observe, Move.Delay, Move.Attack, Move.Suppress })
+            Confirm(menu.Game, guide, move);
+        Check(menu.Advance() && menu.Game.FourthOperation && guide.TacticalAvailable && !guide.TacticalEnabled,
+            "advancing to OP04 preserves disabled tactical hints");
+        guide.ToggleTactical();
+        Check(guide.TacticalEnabled && !guide.Enabled, "OP04 tactical toggle does not restore the OP01 tutorial");
+    }
+
+    private static void CheckTacticalUnavailable(FirstPlayGuide guide, bool enabled, string context)
+    {
+        guide.ToggleTactical();
+        Check(!guide.TacticalAvailable && guide.TacticalEnabled == enabled,
+            context + " disallows changing the tactical preference");
     }
 
     private static string Hint(FirstPlayGuide guide, int step, bool warning, string context)
