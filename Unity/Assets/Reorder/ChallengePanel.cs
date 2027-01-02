@@ -6,6 +6,7 @@ namespace Reorder
     internal static class ChallengePanel
     {
         internal static readonly Rect Start = new Rect(565, 163, 278, 73);
+        internal static readonly Rect ExtendedStart = new Rect(1160, 163, 278, 73);
         internal static readonly Rect Exit = new Rect(542, 596, 394, 94);
         internal static readonly Rect Continue = new Rect(956, 596, 422, 94);
         const TextAnchor Center = TextAnchor.MiddleCenter;
@@ -21,24 +22,36 @@ namespace Reorder
 
         internal static void Summary(ChallengeRun run, int? best)
         {
-            Label("다섯 작전 구조 완료", new Rect(453, 824, 515, 48), 30, Paper);
+            bool extended = run.Course == ChallengeCourse.Extended;
+            Label(extended ? "여섯 작전 구조 완료" : "다섯 작전 구조 완료", new Rect(453, 824, 515, 48), 30, Paper);
             Label(Best(best), new Rect(978, 824, 400, 48), 26, Mint, TextAnchor.MiddleRight);
 
-            Label("작전별 재도전", new Rect(453, 879, 170, 48), 22, Paper);
-            for (int slot = 0; slot < 5; slot++)
+            Label(extended ? "재도전(회)" : "작전별 재도전", new Rect(453, 879, extended ? 128 : 170, 48), 22, Paper);
+            for (int slot = 0; slot < run.Length; slot++)
             {
-                float x = 623 + slot * 151;
-                Label((slot + 1).ToString("00"), new Rect(x, 879, 40, 48), 21, Muted, Center);
-                Label(Count(run.LossesAt(slot)) + "회", new Rect(x + 42, 879, 108, 48), 21, Mint);
+                float x = extended ? 584 + slot * 132 : 623 + slot * 151;
+                int numberWidth = extended ? 30 : 40;
+                Label((slot + 1).ToString("00"), new Rect(x, 879, numberWidth, 48), 21, Muted, Center);
+                string count = Count(run.LossesAt(slot));
+                var countArea = new Rect(x + (extended ? 39 : 42), 879, extended ? 90 : 108, 48);
+                Label(extended ? count : count + "회", countArea, 21, Mint);
             }
         }
 
-        internal static void Selector(int? losses)
+        internal static void Selector(int? classic, int? extended)
+        {
+            Course(Start, "연속 도전 01~05 [C]", classic);
+            Course(ExtendedStart, "연속 도전 01~06 [X]", extended);
+        }
+
+        static void Course(Rect button, string label, int? losses)
         {
             int size = losses == ChallengeRun.MaxLosses ? 21 : 24;
-            Label(Best(losses), new Rect(322, 166, 224, 69), size, losses.HasValue ? Mint : Muted, TextAnchor.MiddleRight);
-            Slab(Start, Hover(Start) ? Mint : Panel, Mint);
-            Label("연속 도전 01~05 [C]", Start, 23, Hover(Start) ? Night : Mint, Center);
+            Label(Best(losses), new Rect(button.x - 243, 166, 224, 69), size,
+                losses.HasValue ? Mint : Muted, TextAnchor.MiddleRight);
+            bool hover = Hover(button);
+            Slab(button, hover ? Mint : Panel, Mint);
+            Label(label, button, 23, hover ? Night : Mint, Center);
         }
 
         internal static void ConfirmExit(string status)

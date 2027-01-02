@@ -4,18 +4,22 @@ namespace Reorder
 {
     internal sealed class ChallengeBest
     {
-        private const string Key = "REORDER.v1.challenge.best";
+        private const string ClassicKey = "REORDER.v1.challenge.best";
+        private const string ExtendedKey = "REORDER.v1.challenge.extended.best";
+        private readonly string key;
         private readonly Func<string, int, bool> save;
         private bool pending;
 
         internal int? Losses { get; private set; }
 
-        internal ChallengeBest(Func<string, int> read, Func<string, int, bool> save)
+        internal ChallengeBest(Func<string, int> read, Func<string, int, bool> save,
+            ChallengeCourse course = ChallengeCourse.Classic)
         {
+            key = course == ChallengeCourse.Extended ? ExtendedKey : ClassicKey;
             this.save = save;
             try
             {
-                int encoded = read(Key);
+                int encoded = read(key);
                 if (encoded >= 1 && encoded <= ChallengeRun.MaxLosses + 1) Losses = encoded - 1;
             }
             catch (Exception)
@@ -36,7 +40,7 @@ namespace Reorder
             if (!pending) return;
             try
             {
-                pending = !save(Key, Losses.Value + 1);
+                pending = !save(key, Losses.Value + 1);
             }
             catch (Exception)
             {

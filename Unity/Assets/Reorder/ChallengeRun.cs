@@ -2,14 +2,18 @@ using System;
 
 namespace Reorder
 {
+    internal enum ChallengeCourse { Classic, Extended }
+
     internal sealed class ChallengeRun
     {
         internal const int MaxLosses = 9999;
-        private readonly int[] lossesBySlot = new int[5];
+        private int[] lossesBySlot = new int[5];
         private int? recordedRevision;
 
         internal bool Active { get; private set; }
         internal bool Finished { get; private set; }
+        internal ChallengeCourse Course { get; private set; }
+        internal int Length => lossesBySlot.Length;
         internal int Losses { get; private set; }
 
         internal static Grade GradeFor(int losses) => losses switch
@@ -20,12 +24,17 @@ namespace Reorder
             _ => Grade.B
         };
 
-        internal void Reset(bool active)
+        internal void Reset(bool active, ChallengeCourse course = ChallengeCourse.Classic)
         {
             Active = active;
             Finished = false;
+            Course = course;
             Losses = 0;
-            Array.Clear(lossesBySlot, 0, lossesBySlot.Length);
+            int length = course == ChallengeCourse.Extended ? 6 : 5;
+            if (Length == length)
+                Array.Clear(lossesBySlot, 0, Length);
+            else
+                lossesBySlot = new int[length];
             recordedRevision = null;
         }
 
@@ -35,7 +44,7 @@ namespace Reorder
 
         internal bool Record(int revision, Outcome result, int slot)
         {
-            if (!Active || Finished || slot < 0 || slot >= lossesBySlot.Length || HasRecorded(revision)
+            if (!Active || Finished || slot < 0 || slot >= Length || HasRecorded(revision)
                 || (result != Outcome.Win && result != Outcome.Loss))
                 return false;
 
@@ -49,7 +58,7 @@ namespace Reorder
                 return false;
             }
 
-            Finished = slot == lossesBySlot.Length - 1;
+            Finished = slot == Length - 1;
             return Finished;
         }
     }
