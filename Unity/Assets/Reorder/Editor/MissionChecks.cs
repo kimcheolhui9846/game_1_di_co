@@ -146,10 +146,15 @@ namespace Reorder.Editor
             yield return null;
             Check(view.PracticeResult == Outcome.Win && view.PracticeMessage.Contains("제압") &&
                 view.BestGrade(0) == "None" && game.Revision == revision, "scratch win only, double click ignored");
+            Check(view.PracticeDifferenceAt == 3 && !view.PracticeIdentical, "changed the third command by click");
             Click(view, 520, 855); Play(two);
             yield return null;
             Check(view.PracticeResult == Outcome.Loss && game.Revision == revision, "repeat from same anchor");
-            Key(trial); Key(one); Key(KeyCode.KeypadEnter);
+            Check(view.PracticeIdentical && view.PracticeDifferenceAt == 0, "same commands clear previous difference");
+            Key(trial);
+            yield return null;
+            Check(!view.PracticeIdentical && view.PracticeDifferenceAt == 0, "retry clears comparison");
+            Key(one); Key(KeyCode.KeypadEnter);
             yield return null;
             Check(view.PracticeResult == Outcome.Win && view.MotionFrame.Phase == frozen.Phase &&
                 !view.GetComponent<AudioSource>().isPlaying, "silent repeat with frozen original");
@@ -160,7 +165,19 @@ namespace Reorder.Editor
             Key(KeyCode.LeftArrow); Key(KeyCode.LeftArrow); Click(view, 1005, 860); Key(two);
             yield return null;
             Check(view.PracticeSelection == Move.Bypass && view.ReviewPosition == 1, "practice from first step");
-            Click(view, 1400, 859); Key(back); Key(KeyCode.R); Play(one, one, one); Last(); Key(trial);
+            Key(back); Play(one, one, one);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Win && view.PracticeDifferenceAt == 3 &&
+                view.ReviewPosition == 1 && game.Revision == revision, "cancelled preview is not the first change");
+            Key(trial); Play(pass, one);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Loss && view.PracticeDifferenceAt == 1 &&
+                game.Result == Outcome.Loss && game.Revision == revision, "earlier closure after a changed opening");
+            Key(back);
+            yield return null;
+            Check(!view.Practicing && view.ReviewPosition == 1 && view.PracticeDifferenceAt == 0,
+                "escape restores the selected review without comparison");
+            Key(back); Key(KeyCode.R); Play(one, one, one); Last(); Key(trial);
             yield return null;
             Check(!view.Practicing && view.LastGrade == "A" && view.LastRetries == 1 &&
                 view.BestGrade(0) == "A", "one actual failure and no practice on wins");
@@ -179,7 +196,8 @@ namespace Reorder.Editor
             Check(view.PracticeSelection == Move.None, "locked opener remains blocked");
             Play(two, one);
             yield return null;
-            Check(view.PracticeResult == Outcome.Win && view.BestGrade(5) == "None", "mark preserved");
+            Check(view.PracticeResult == Outcome.Win && view.BestGrade(5) == "None" &&
+                view.PracticeDifferenceAt == 5, "first change after the round two opener");
             Key(back); Key(KeyCode.LeftArrow); Key(trial);
             yield return null;
             Check(view.PracticeMessage.Contains("하나") && view.PracticeRound == 1, "forced action guidance");

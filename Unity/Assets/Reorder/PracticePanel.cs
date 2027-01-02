@@ -29,13 +29,16 @@ namespace Reorder
 
             Label("연습 · 기록 미반영", new Rect(304, 150, 600, 50), 37, Mint, TextAnchor.MiddleLeft);
             Label(ReviewPanel.Operation(original), new Rect(304, 201, 600, 34), 26, Paper, TextAnchor.MiddleLeft);
-            Label((branch.Index + 1) + "번째 명령부터   ·   원래 선택  " + titles[(int)branch.OriginalMove],
+            int originalIndex = (int)branch.OriginalMove;
+            string originalTitle = originalIndex > 0 && originalIndex < titles.Length ? titles[originalIndex] : "확인 불가";
+            Label((branch.Index + 1) + "번째 명령부터   ·   원래 선택  " + originalTitle,
                 new Rect(904, 166, 712, 40), 24, Muted, TextAnchor.MiddleRight);
             Box(304, 242, 1312, 2, Rule);
 
             string current = state.Current == Actor.None ? "없음" : Name(state.Current);
-            Label(state.Round + "라운드   ·   " + (terminal ? "연습 종료" : "현재 차례  " + current),
-                new Rect(304, 260, 800, 40), 30, Paper, TextAnchor.MiddleLeft);
+            string phase = terminal ? (state.Result == Outcome.Win ? "연습 성공" : "연습 실패") : "현재 차례  " + current;
+            Color resultColor = !terminal ? Paper : state.Result == Outcome.Win ? Mint : Danger;
+            Label(state.Round + "라운드   ·   " + phase, new Rect(304, 260, 800, 40), 30, resultColor);
             Label("조작권  " + state.Charge, new Rect(1116, 260, 500, 40), 30, Mint, TextAnchor.MiddleRight);
 
             string status = "";
@@ -54,10 +57,7 @@ namespace Reorder
 
             if (terminal)
             {
-                bool won = state.Result == Outcome.Win;
-                Slab(new Rect(304, 579, 1312, 180), Night, won ? Mint : Danger, 16);
-                Label(won ? "연습 성공" : "연습 실패", new Rect(304, 579, 1312, 180), 52,
-                    won ? Mint : Danger, TextAnchor.MiddleCenter);
+                PaintComparison(branch.Comparison, titles);
             }
             else
             {
@@ -78,10 +78,47 @@ namespace Reorder
             PaintButton(Back, selected && !terminal ? "복기로 돌아가기" : "복기로 돌아가기  [Esc]", true, false);
         }
 
+        private static void PaintComparison(PracticeComparison comparison, string[] titles)
+        {
+            if (comparison.Kind != ComparisonKind.Difference)
+            {
+                string message = comparison.Kind == ComparisonKind.Identical
+                    ? "원래 전투와 같은 명령을 선택했습니다."
+                    : "명령을 비교할 수 없습니다.";
+                Slab(new Rect(304, 579, 1312, 180), Night, Rule, 16);
+                Label(message, new Rect(304, 579, 1312, 180), 28, Paper, TextAnchor.MiddleCenter);
+                return;
+            }
+
+            string heading = $"처음 바꾼 명령 직후   ·   {comparison.Ordinal}번째   {Name(comparison.Original.Before.Current)}";
+            Label(heading, new Rect(304, 562, 1312, 46), 26, Paper, TextAnchor.MiddleCenter);
+            PaintComparisonColumn(304, "원래 전투", comparison.Original, titles, Muted);
+            PaintComparisonColumn(972, "연습", comparison.Trial, titles, Mint);
+        }
+
+        private static void PaintComparisonColumn(float x, string caption, ReviewStep step, string[] titles, Color accent)
+        {
+            var after = step.After;
+            var order = after.Order;
+            string first = Name(order[0]) + "  >  " + Name(order[1]);
+            string second = Name(order[2]) + "  >  " + Name(order[3]);
+            string separator = first.Length + second.Length > 24 ? "  >\n" : "  >  ";
+            string status = after.Result == Outcome.Win ? "구조 성공"
+                : after.Result == Outcome.Loss ? "격리문 폐쇄"
+                : "다음 " + Name(after.Current);
+
+            Slab(new Rect(x, 615, 644, 172), Night, accent, 12);
+            Label(caption + "   ·   " + titles[(int)step.Move], new Rect(x, 628, 644, 38), 26, accent, TextAnchor.MiddleCenter);
+            Label(first + separator + second, new Rect(x, 669, 644, 62), 23, Paper, TextAnchor.MiddleCenter);
+            Label(after.Round + "라운드   ·   " + status, new Rect(x, 735, 644, 36), 23,
+                after.Result == Outcome.Loss ? Danger : accent, TextAnchor.MiddleCenter);
+        }
+
         private static void PaintOrder(PracticeBranch branch, bool previewing)
         {
             var order = branch.DisplayOrder;
-            Label(previewing ? "예상 순서" : "현재 순서", new Rect(304, 365, 400, 30), 22, Muted, TextAnchor.MiddleLeft);
+            string heading = branch.State.Result != Outcome.Active ? "연습 최종 순서" : previewing ? "예상 순서" : "현재 순서";
+            Label(heading, new Rect(304, 365, 400, 30), 22, Muted, TextAnchor.MiddleLeft);
             for (int i = 0; i < order.Count && i < 4; i++)
             {
                 Actor actor = order[i];

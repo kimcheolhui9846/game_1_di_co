@@ -116,6 +116,8 @@ namespace Reorder
         public Move PracticeSelection => practice?.Selected ?? Move.None;
         public int PracticeRound => practice?.State.Round ?? 0;
         public string PracticeMessage => Practicing ? PracticeFeedback() : "";
+        public int PracticeDifferenceAt => practice?.Comparison.Ordinal ?? 0;
+        public bool PracticeIdentical => practice?.Comparison.Kind == ComparisonKind.Identical;
         public int ReviewPosition => reviewIndex + 1;
         public string ReviewMessage => Reviewing ? ReviewPanel.Explain(Game, SelectedStep) : "";
         public Move ReviewLock => Reviewing ? SelectedStep.Before.BlockedOpener : Move.None;
@@ -586,7 +588,7 @@ namespace Reorder
             if (AtSelector) ChallengePanel.Selector(challengeBest.Losses);
             SettingsPanel.PaintButton(SettingsButton);
             if (practice != null) PracticePanel.Paint(practice, Game, Titles, PracticeFeedback());
-            else if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles[(int)SelectedStep.Move], CanPractice, practiceError);
+            else if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles, CanPractice, practiceError);
             if (confirmingExit) ChallengePanel.ConfirmExit(ChallengeStatus);
             if (settings.IsOpen) SettingsPanel.Paint(settings, !AtStart && !AtSelector);
         }
