@@ -64,7 +64,6 @@ namespace Reorder
 
             Wordmark(128, 71, .50f);
             Label("작전 선택", new Rect(128, 166, 206, 69), 39, Paper);
-            Box(339, 203, 504, 2, Rule);
             for (int i = 0; i < Names.Length; ++i)
             {
                 Grade best = ratings.Best(i);
