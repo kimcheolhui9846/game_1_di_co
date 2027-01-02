@@ -18,6 +18,7 @@ namespace Reorder
             var before = step.Before;
             var after = step.After;
             if (after.Result == Outcome.Win) return "레이븐이 워든을 제압해 격리문이 열렸습니다.";
+            if (game.SixthOperation) return OverloadText.Explain(step);
             if (game.FifthOperation) return ExplainDecoy(step);
             if (after.Result == Outcome.Loss)
             {
@@ -79,7 +80,7 @@ namespace Reorder
         static string LockName(Move move) => move == Move.Delay ? "지연 차단" : "우회 차단";
 
         internal static string Operation(Mission game) =>
-            game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
+            game.SixthOperation ? "과부하" : game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
                 : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
 
         internal static void Paint(Mission game, int index, string move, bool canPractice, bool practiceError)

@@ -30,6 +30,9 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check challenge run")]
         public static void RunChallenge() => Start(ExerciseChallenge);
 
+        [MenuItem("REORDER/Check sixth operation")]
+        public static void RunSixth() => Start(ExerciseSixth);
+
         [MenuItem("REORDER/Check fifth operation")]
         public static void RunFifth() => Start(ExerciseFifth);
 
@@ -422,10 +425,13 @@ namespace Reorder.Editor
             Check(game.FifthOperation && game.History.Count == 0 && view.BestGrade(4) == "S", "OP04 advances to OP05");
             Play(one, one, two, two, one); Key(KeyCode.F);
             yield return null;
-            Check(game.FifthOperation && game.Result == Outcome.Win && view.BestGrade(5) == "S", "no wrap at OP05");
+            Check(game.SixthOperation && game.Result == Outcome.Active && view.BestGrade(5) == "S", "OP05 advances to OP06");
+            Play(two, two, two, KeyCode.Alpha3, one, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.SixthOperation && game.Result == Outcome.Win && view.BestGrade(6) == "S", "OP06 ends campaign");
             Key(KeyCode.R); Key(KeyCode.M);
             yield return null;
-            Check(view.AtSelector && view.TitleSelection == 5, "retry and return target the destination");
+            Check(view.AtSelector && view.TitleSelection == 6, "retry and return target the destination");
             Key(KeyCode.Alpha3); Key(KeyCode.Return); Play(two, one, one); Key(KeyCode.F);
             yield return null;
             Check(game.Training && game.Result == Outcome.Win, "training has no continuation");
@@ -655,16 +661,16 @@ namespace Reorder.Editor
             BlockedKeys(); Click(view, 500, 935); Click(view, 250, -25);
             Pointer(view, EventType.MouseDown, 300, 315);
             yield return null;
-            Pointer(view, EventType.MouseUp, 300, 440);
+            Pointer(view, EventType.MouseUp, 300, 384);
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 0 && m.Revision == 0 && m.Selected == Move.None,
                 "selector ignores battle, margin and drag across rows");
             Key(KeyCode.UpArrow); Key(KeyCode.Escape);
             yield return null;
-            Check(view.AtStart && view.TitleSelection == 5, "wrap and back");
+            Check(view.AtStart && view.TitleSelection == 6, "wrap and back");
             Hold(KeyCode.Return); Hold(KeyCode.Return);
             yield return null;
-            Check(view.AtSelector && view.TitleSelection == 5, "held Enter opens list only");
+            Check(view.AtSelector && view.TitleSelection == 6, "held Enter opens list only");
             Release(KeyCode.Return); Click(view, 185, 940);
             yield return null;
             Check(view.AtStart, "mouse back");
@@ -678,7 +684,7 @@ namespace Reorder.Editor
             Release(KeyCode.Return); Hold(KeyCode.M);
             yield return null;
             Check(view.AtSelector && m.Selected == Move.None && m.Revision == 1, "preview cleared on menu");
-            Click(view, 300, 440); Hold(KeyCode.M); Key(KeyCode.T);
+            Click(view, 300, 384); Hold(KeyCode.M); Key(KeyCode.T);
             yield return null;
             Check(!view.AtSelector && m.SecondOperation && m.ShieldUp && !m.Training, "row beats cursor, held M ignored");
             Release(KeyCode.M); Key(KeyCode.M);
@@ -711,7 +717,7 @@ namespace Reorder.Editor
                 !m.Training && audio.clip == null && !view.MotionFrame.Active, "training exit clears history and effects");
             Check(view.OperationLabel(2) == "적응 훈련" && view.OperationLabel(0) == "첫 작전",
                 "training never receives a completion label");
-            Click(view, 300, 624);
+            Click(view, 300, 570);
             yield return null;
             Check(m.ThirdOperation && !m.Training && !m.SecondOperation, "fourth row launches OP03");
             Key(KeyCode.M);
@@ -778,11 +784,11 @@ namespace Reorder.Editor
             yield return null;
             Check(game.FifthOperation && game.Result == Outcome.Loss && view.ChallengeLosses == 1 &&
                 !view.ChallengeRecord.HasValue, "fifth loss stays on fifth");
-            Click(view, 1520, 937); Play(one, one, two, two, one); Key(KeyCode.F);
+            Click(view, 1520, 937); Play(one, one, two, two, one); Key(KeyCode.F); Key(KeyCode.Alpha7);
             yield return null;
             Check(game.FifthOperation && game.Result == Outcome.Win && view.ChallengeRecord == 1,
                 "first complete run saved");
-            for (int i = 0; i < 6; i++) Check(view.BestGrade(i) == "None", "separate grades");
+            for (int i = 0; i < 7; i++) Check(view.BestGrade(i) == "None", "separate grades");
             Key(KeyCode.R);
             yield return null;
             Check(view.InChallenge && !game.FifthOperation && view.ChallengeLosses == 0, "restart run");
@@ -793,6 +799,70 @@ namespace Reorder.Editor
             yield return null;
             Check(view.LastGrade == "A" && view.LastRetries == 1, "ordinary pending loss retained");
             Debug.Log("PASS REORDER challenge: run, records, retries, overlays, input and ordinary isolation.");
+        }
+
+        static IEnumerator ExerciseSixth(MissionView view)
+        {
+            var game = view.Game;
+            const KeyCode one = KeyCode.Alpha1, two = KeyCode.Alpha2, pass = KeyCode.Alpha3;
+            void Play(params KeyCode[] moves)
+            {
+                foreach (var move in moves) { Key(move); Key(KeyCode.Return); }
+            }
+
+            Key(KeyCode.Return); Key(KeyCode.Alpha7); Key(KeyCode.Return);
+            Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.H); Key(KeyCode.Alpha7);
+            yield return null;
+            Check(game.SixthOperation && view.OperationLabel(6) == "과부하" && view.HintsHidden &&
+                view.GuideStep == 0 && game.Selected == Move.None, "OP06 independent entry and hints");
+            Play(two, two); Key(two);
+            yield return null;
+            Check(game.Overload == OverloadPhase.Exposed && view.HintText.Contains("2라운드"), "overload preview");
+            Key(KeyCode.Return); Key(one);
+            yield return null;
+            Check(game.SixthFinalRound && game.Charge == 1 && view.HintText.Contains("재가동"),
+                "reset charge and warn even with hints hidden");
+            Key(KeyCode.S); Key(two); Key(KeyCode.Escape);
+            yield return null;
+            Check(!view.SettingsOpen && game.Selected == Move.Delay && game.History.Count == 3,
+                "settings preserves reorder preview");
+            Key(KeyCode.Escape); Play(pass); Key(one);
+            yield return null;
+            Check(game.Order[2] == Actor.Warden && game.DisplayOrder[3] == Actor.Warden &&
+                view.HintText.Contains("3 → 4"), "observation preview without spending charge");
+            Key(KeyCode.Return); Key(two);
+            yield return null;
+            Check(game.CanSuppress && game.Charge == 1 && view.HintText.Contains("폐쇄"), "last attack warning");
+            Key(KeyCode.Return); Key(KeyCode.V);
+            for (int i = 0; i < 4; i++) Key(KeyCode.RightArrow);
+            Key(KeyCode.P); Key(one);
+            yield return null;
+            Check(view.Practicing && view.PracticeRound == 2 && view.PracticeMessage.Contains("3 → 4"),
+                "practice previews observation from the passed turn");
+            Key(KeyCode.Return); Play(one); Key(KeyCode.F);
+            yield return null;
+            Check(view.PracticeResult == Outcome.Win && game.Result == Outcome.Loss &&
+                view.BestGrade(6) == "None", "no practice score or continuation");
+            Key(KeyCode.Escape); Key(KeyCode.Escape); Key(KeyCode.R);
+            Play(two, two, two, pass, one, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.SixthOperation && game.Result == Outcome.Win && view.LastGrade == "A" &&
+                view.LastCommands == 6 && view.OperationLabel(6) == "과부하 · 완료", "official retry and final win");
+            Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 6, "OP06 retains cursor");
+            Click(view, 300, 850); Play(two, two, two, two, two, two);
+            yield return null;
+            Check(game.SixthOperation && game.Result == Outcome.Loss && game.Overload == OverloadPhase.Rebooted &&
+                view.BestGrade(6) == "A", "reboot prevents third round and retains best");
+            Key(KeyCode.M); Key(KeyCode.Alpha6); Key(KeyCode.Return);
+            Play(one, one, two, two, one);
+            yield return null;
+            Click(view, 1620, 875); Click(view, 1620, 875, 2);
+            yield return null;
+            Check(game.SixthOperation && game.History.Count == 0 && game.Selected == Move.None &&
+                view.BestGrade(6) == "A", "OP05 button opens OP06 once with prior best intact");
+            Debug.Log("PASS REORDER OP06: overload, reboot, settings, previews, practice, score and retry.");
         }
 
         static IEnumerator ExerciseFifth(MissionView view)
@@ -836,7 +906,7 @@ namespace Reorder.Editor
             yield return null;
             Check(game.Result == Outcome.Loss && view.LastCommands == 6 && view.ReviewMessage.Contains("소멸") &&
                 view.BestGrade(5) == "None", "expiry review and no grade");
-            Key(KeyCode.Escape); Key(KeyCode.R); Play(one, one, two, two, one); Key(KeyCode.F);
+            Key(KeyCode.Escape); Key(KeyCode.R); Play(one, one, two, two, one);
             yield return null;
             Check(game.FifthOperation && game.Result == Outcome.Win && view.LastGrade == "A" &&
                 view.LastCommands == 5 && view.OperationLabel(5) == "잔상 추적 · 완료", "OP05 retry rating");
@@ -847,7 +917,7 @@ namespace Reorder.Editor
             Key(KeyCode.Escape); Key(KeyCode.M);
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 5, "return to OP05");
-            Click(view, 300, 832); Play(one, one, two, pass, two);
+            Click(view, 300, 755); Play(one, one, two, pass, two);
             yield return null;
             Check(game.FifthOperation && game.Result == Outcome.Loss && view.LastCommands == 5 &&
                 view.BestGrade(5) == "A", "pointer entry, expired mark and prior best");
@@ -889,7 +959,7 @@ namespace Reorder.Editor
             Key(KeyCode.M);
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 4, "return to fifth row");
-            Click(view, 300, 728);
+            Click(view, 300, 665);
             yield return null;
             Check(game.FourthOperation && !game.FourthFinalRound && game.History.Count == 0, "pointer re-entry");
             Debug.Log("PASS REORDER OP04: transmission, lock, preview, retry, menu and personal best.");

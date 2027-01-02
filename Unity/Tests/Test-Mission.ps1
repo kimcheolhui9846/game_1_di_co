@@ -39,6 +39,7 @@ try {
         "$PSScriptRoot\ThirdOperationTests.cs"
         "$PSScriptRoot\FourthOperationTests.cs"
         "$PSScriptRoot\FifthOperationTests.cs"
+        "$PSScriptRoot\SixthOperationTests.cs"
         "$PSScriptRoot\MenuTests.cs"
         "$PSScriptRoot\GuideTests.cs"
         "$PSScriptRoot\ProgressTests.cs"

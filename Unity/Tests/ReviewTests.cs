@@ -12,12 +12,13 @@ public static class ReviewTests
         CheckRoutes(() => Enter(mission => mission.SwitchThirdOperation()), 10, "OP03");
         CheckRoutes(() => Enter(mission => mission.SwitchFourthOperation()), 10, "OP04");
         CheckRoutes(() => Enter(mission => mission.SwitchFifthOperation()), 10, "OP05");
+        CheckRoutes(() => Enter(mission => mission.SwitchSixthOperation()), 12, "OP06");
         CheckRoutes(() => Training(Move.Delay), 5, "resisted training");
         CheckRoutes(() => Training(Move.None), 8, "unresisted training");
         TrainingRolloverKeepsPlayedLock();
         RejectedCommandsDoNotRecord();
         ResetAndOperationAdvanceClearReview();
-        Console.WriteLine("PASS review: 52 standard routes, 13 training routes, rollover locks, immutable snapshots, rejected inputs and resets");
+        Console.WriteLine("PASS review: 64 standard routes, 13 training routes, rollover locks, immutable snapshots, rejected inputs and resets");
     }
 
     private static void CheckRoutes(Func<Mission> start, int expectedRoutes, string label)
@@ -142,7 +143,8 @@ public static class ReviewTests
         Actor current = mission.Current;
         int charge = mission.Charge;
         bool marked = mission.MarkActive;
-        bool finalRound = mission.FifthFinalRound || mission.ThirdFinalRound || mission.FourthFinalRound ||
+        var overload = mission.Overload;
+        bool finalRound = mission.SixthFinalRound || mission.FifthFinalRound || mission.ThirdFinalRound || mission.FourthFinalRound ||
             (mission.SecondOperation && !mission.ShieldUp);
         Outcome result = mission.Result;
 
@@ -152,6 +154,7 @@ public static class ReviewTests
             Check(actual.Current == current, label + " current");
             Check(actual.Charge == charge, label + " charge");
             Check(actual.Round == (finalRound ? 2 : 1), label + " round");
+            Check(actual.Overload == overload, label + " overload");
             Check(actual.MarkActive == marked, label + " mark");
             Check(actual.BlockedOpener == blockedOpener, label + " lock");
             Check(actual.Result == result, label + " outcome");

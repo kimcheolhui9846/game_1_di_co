@@ -39,6 +39,7 @@ namespace Reorder
             Label("조작권  " + state.Charge, new Rect(1116, 260, 500, 40), 30, Mint, TextAnchor.MiddleRight);
 
             string status = "";
+            if (!terminal && original.SixthOperation) status = OverloadText.Status(state.Overload);
             if (original.SecondOperation) status = branch.ShieldUp ? "방패 전개 중" : "방패 해제";
             if (original.FifthOperation) status = state.MarkActive ? "표식 활성" : "표식 없음";
             if (state.BlockedOpener != Move.None)
@@ -48,7 +49,8 @@ namespace Reorder
             PaintOrder(branch, selected);
 
             Slab(new Rect(304, 483, 1312, 68), Night, Rule, 10);
-            Label(feedback, new Rect(328, 483, 1264, 68), 26, Paper, TextAnchor.MiddleCenter);
+            Label(feedback, new Rect(328, 483, 1264, 68), 26,
+                OverloadText.Risk(state.Overload, branch.Selected) ? Danger : Paper, TextAnchor.MiddleCenter);
 
             if (terminal)
             {

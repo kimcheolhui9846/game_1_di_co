@@ -10,7 +10,8 @@ namespace Reorder
         internal const int ThirdOperationIndex = 3;
         internal const int FourthOperationIndex = 4;
         internal const int FifthOperationIndex = 5;
-        private const int ChoiceCount = FifthOperationIndex + 1;
+        internal const int SixthOperationIndex = 6;
+        private const int ChoiceCount = SixthOperationIndex + 1;
 
         // Saved operations are contiguous. The training row has no saved slot.
         internal static int RecordSlot(int menuIndex) => menuIndex switch
@@ -20,11 +21,12 @@ namespace Reorder
             ThirdOperationIndex => 2,
             FourthOperationIndex => 3,
             FifthOperationIndex => 4,
+            SixthOperationIndex => 5,
             _ => -1
         };
 
         private static int MenuIndex(Mission game) => game.Training ? TrainingIndex
-            : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex
+            : game.SixthOperation ? SixthOperationIndex : game.FifthOperation ? FifthOperationIndex : game.FourthOperation ? FourthOperationIndex
             : game.ThirdOperation ? ThirdOperationIndex : game.SecondOperation ? SecondOperationIndex : NormalIndex;
 
         internal static int RecordSlot(Mission game) => RecordSlot(MenuIndex(game));
@@ -40,7 +42,7 @@ namespace Reorder
         internal bool NeedsAbandonConfirmation => CanReturn && Challenge.Active && !Challenge.Finished
             && (RecordSlot(Game) != 0 || Challenge.Losses != 0 || Game.History.Count != 0);
         internal bool CanAdvance => screen == Screen.Gameplay && Game.CanAdvanceOperation
-            && (!Challenge.Active || Challenge.HasRecorded(Game.Revision));
+            && (!Challenge.Active || (!Game.FifthOperation && Challenge.HasRecorded(Game.Revision)));
         internal bool CanRetry => screen == Screen.Gameplay && Game.Result != Outcome.Active
             && (!Challenge.Active || (Challenge.HasRecorded(Game.Revision)
                 && (Game.Result == Outcome.Loss || Challenge.Finished)));
@@ -142,6 +144,7 @@ namespace Reorder
             ThirdOperationIndex => Game.SwitchThirdOperation(),
             FourthOperationIndex => Game.SwitchFourthOperation(),
             FifthOperationIndex => Game.SwitchFifthOperation(),
+            SixthOperationIndex => Game.SwitchSixthOperation(),
             _ => true
         };
 

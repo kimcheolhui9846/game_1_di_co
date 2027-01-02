@@ -8,6 +8,26 @@ internal static class RatingTests
     private const string SecondKey = "REORDER.v1.op02.best";
     private const string ThirdKey = "REORDER.v1.op03.best";
 
+    private static void TestSixthRating()
+    {
+        var store = new Store();
+        store.Values["REORDER.v1.op05.best"] = (int)Grade.S;
+        var ratings = store.Load();
+        Check(ratings.Best(6) == Grade.None && ratings.Best(5) == Grade.S, "old save lacks OP06");
+        var game = new Mission();
+        Check(game.SwitchSixthOperation(), "OP06 entry");
+        Lose(game, ratings);
+        ratings.Record(game);
+        game.Restart();
+        Play(game, Move.Bypass, Move.Attack, Move.Attack, Move.Pass, Move.Observe, Move.Suppress);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.A, 1, 6);
+        Check(store.Values["REORDER.v1.op06.best"] == (int)Grade.A && store.Writes == 1,
+            "OP06 uses its own rating key");
+        var loaded = store.Load();
+        Check(loaded.Best(5) == Grade.S && loaded.Best(6) == Grade.A, "OP05 and OP06 ratings reload");
+    }
+
     private static void TestFifthRating()
     {
         var store = new Store();
@@ -77,6 +97,7 @@ internal static class RatingTests
     public static void Run()
     {
         TestFifthRating();
+        TestSixthRating();
         GradesSilentInfiltration();
         CountsAcceptedCommandsAndPriorLosses();
         GradesWinsAndResetsRetries();
@@ -240,7 +261,7 @@ internal static class RatingTests
         var ratings = store.Load();
         Check(ratings.Best(0) == Grade.None && ratings.Best(1) == Grade.None && ratings.Best(3) == Grade.B,
             "one invalid value and one failed read do not hide a different operation's saved grade");
-        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(6) == Grade.None,
+        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(7) == Grade.None,
             "training and invalid indices have no grade");
         Check(store.Writes == 0 && store.Values[legacyKey] == 1, "loading never modifies legacy completion");
         WinFirst(new Mission(), ratings);

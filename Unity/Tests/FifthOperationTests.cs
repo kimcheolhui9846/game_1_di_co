@@ -34,8 +34,8 @@ internal static class FifthOperationTests
             && mission.Result == Outcome.Active && mission.History.Count == 0 && mission.ReviewSteps.Count == 0,
             "campaign advance starts a fresh operation 05 attempt");
         Play(mission, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
-        Check(mission.Result == Outcome.Win && !mission.CanAdvanceOperation && !mission.AdvanceOperation()
-            && mission.FifthOperation, "operation 05 victory ends the campaign");
+        Check(mission.Result == Outcome.Win && mission.CanAdvanceOperation && mission.AdvanceOperation()
+            && mission.SixthOperation && !mission.FifthOperation, "normal operation 05 advances to 06");
     }
 
     private static void PreviewAndCommitRoundTransition()
