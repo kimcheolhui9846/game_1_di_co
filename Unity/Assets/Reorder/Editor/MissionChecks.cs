@@ -27,6 +27,8 @@ namespace Reorder.Editor
             if (!EditorApplication.isPlaying || view == null || !view.AtStart || view.Game.Revision != 0)
                 throw new InvalidOperationException("Start a fresh FirstOperation Play session first.");
 
+            // Never read or mark the player's real operations during automated wins.
+            view.UseTemporaryProgress();
             var steps = exercise(view);
             double next = EditorApplication.timeSinceStartup;
             void Tick()
@@ -131,6 +133,8 @@ namespace Reorder.Editor
             Key(KeyCode.Alpha1); Key(KeyCode.Return);
             yield return null;
             Check(game.Result == Outcome.Win && view.GuideStep == 0, "guide completed");
+            Check(view.OperationLabel(0) == "첫 작전 · 완료" && view.OperationLabel(1) == "이중 봉쇄",
+                "only the first operation is complete");
             Key(KeyCode.M); Key(KeyCode.Return);
             yield return null;
             Check(!view.AtSelector && view.GuideStep == 0 && game.History.Count == 0, "re-entry after win");
@@ -214,6 +218,8 @@ namespace Reorder.Editor
             yield return null;
             Check(view.AtSelector && view.TitleSelection == 2 && m.RecentOpeners.Count == 0 &&
                 !m.Training && audio.clip == null && !view.MotionFrame.Active, "training exit clears history and effects");
+            Check(view.OperationLabel(2) == "적응 훈련" && view.OperationLabel(0) == "첫 작전",
+                "training never receives a completion label");
             Debug.Log("PASS REORDER menu: start, selector, all modes, held keys, pointer and result return.");
         }
 
@@ -256,6 +262,7 @@ namespace Reorder.Editor
             Check(!m.ShieldUp && m.BlockedOpener == Move.Delay && m.Charge == 1 &&
                 m.Current == Actor.Lucid && m.History.Count == 3 && view.MotionFrame.Source == Actor.Raven,
                 "break retains strike and restores one charge");
+            Check(view.OperationLabel(1) == "이중 봉쇄", "breaking the shield is not a rescue");
             int revision = m.Revision;
             Key(KeyCode.Return); Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.M);
             yield return null;
@@ -276,6 +283,8 @@ namespace Reorder.Editor
             Execute(KeyCode.Alpha1);
             yield return null;
             Check(m.Result == Outcome.Win && m.History.Count == 6, "double lock rescue");
+            Check(view.OperationLabel(0) == "첫 작전" && view.OperationLabel(1) == "이중 봉쇄 · 완료",
+                "switched operation receives credit before retry");
             Key(KeyCode.R);
             yield return null;
             Check(m.ShieldUp && m.BlockedOpener == Move.None && source.clip == null &&
@@ -297,6 +306,7 @@ namespace Reorder.Editor
             Execute(KeyCode.Alpha2);
             yield return null;
             Check(m.Result == Outcome.Loss && m.History.Last() == Move.Close, "no repeated break");
+            Check(view.OperationLabel(1) == "이중 봉쇄 · 완료", "later loss keeps credit");
             Click(view, 1620, 960);
             yield return null;
             Check(m.ShieldUp && m.History.Count == 0, "mouse retry stays in operation two");

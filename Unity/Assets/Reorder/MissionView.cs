@@ -24,6 +24,7 @@ namespace Reorder
         static readonly Color Highlight = Hex("193a38"), Alarm = Hex("32241f");
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
         readonly OperationMenu menu = new OperationMenu();
+        OperationProgress progress;
         public Mission Game => menu.Game;
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
@@ -67,6 +68,36 @@ namespace Reorder
         }
         public Vector2 ScreenPoint(float x, float y) => Point(x, y);
 
+#if UNITY_EDITOR
+        public void UseTemporaryProgress() => progress = new OperationProgress(_ => 0, _ => true);
+        public string OperationLabel(int index) => TitleScreen.DisplayName(index, progress);
+#endif
+
+        static int ReadCompletion(string key)
+        {
+            try { return PlayerPrefs.GetInt(key, 0); }
+            catch (System.Exception error)
+            {
+                Debug.LogWarning($"REORDER could not read {key} ({error.GetType().Name}).");
+                return 0;
+            }
+        }
+
+        static bool SaveCompletion(string key)
+        {
+            try
+            {
+                PlayerPrefs.SetInt(key, 1);
+                PlayerPrefs.Save();
+                return true;
+            }
+            catch (System.Exception error)
+            {
+                Debug.LogWarning($"REORDER could not save {key} ({error.GetType().Name}).");
+                return false;
+            }
+        }
+
         void Pick(Move move)
         {
             counterRejected = !Game.Pick(move) && move == Game.BlockedOpener;
@@ -94,6 +125,7 @@ namespace Reorder
             guide.AfterConfirm();
             sounds.Confirm(move, Game, now);
             if (Game.Result == Outcome.Active) return;
+            progress.Record(Game);
             endTime = now;
             bool twoRounds = Game.SecondOperation && !Game.ShieldUp;
             firstRound = twoRounds ? FormatMoves(Game.History.Take(3)) : null;
@@ -106,6 +138,8 @@ namespace Reorder
         void ChangeScreen(bool changed)
         {
             if (!changed) return;
+            if (AtSelector && progress == null)
+                progress = new OperationProgress(ReadCompletion, SaveCompletion);
             // Release any mouse press on the previous screen. Keep keyboard holds until key-up.
             GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
             sounds.Clear();
@@ -247,7 +281,7 @@ namespace Reorder
             GUI.color = Night;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = previous;
-            if (AtStart || AtSelector) { title.Paint(AtStart, TitleSelection); return; }
+            if (AtStart || AtSelector) { title.Paint(AtStart, TitleSelection, progress); return; }
             Header();
             float aperture = 0;
             if (Game.Result != Outcome.Active)

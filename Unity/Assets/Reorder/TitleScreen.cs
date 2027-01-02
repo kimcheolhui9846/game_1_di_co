@@ -10,6 +10,9 @@ namespace Reorder
         internal static readonly Rect BackBox = new Rect(128, 834, 192, 76);
         internal static Rect Row(int i) => new Rect(128, 312 + 164 * i, 715, 142);
         internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련" };
+        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료" };
+        internal static string DisplayName(int index, OperationProgress progress) =>
+            progress.IsComplete(index) ? CompletedNames[index] : Names[index];
         static readonly string[] Goals = {
             "차례를 바꿔 생존자를 구하세요.",
             "방어막을 깨고 워든을 제압하세요.",
@@ -36,7 +39,7 @@ namespace Reorder
 
         internal void Release() => Object.Destroy(shade);
 
-        internal void Paint(bool start, int selected)
+        internal void Paint(bool start, int selected, OperationProgress progress)
         {
             var full = new Rect(0, 0, 1920, 1080);
             if (platform) Sprite(platform, full, Color.white);
@@ -58,7 +61,7 @@ namespace Reorder
             Wordmark(128, 110, .50f);
             Label("작전 선택", new Rect(128, 209, 206, 69), 39, Paper);
             Box(339, 246, 504, 2, Rule);
-            for (int i = 0; i < Names.Length; ++i) Choice(i, i == selected);
+            for (int i = 0; i < Names.Length; ++i) Choice(i, i == selected, DisplayName(i, progress));
             Slab(BackBox, Hover(BackBox) ? HoverFill : Night, Hover(BackBox) ? Mint : Rule);
             Label("뒤로   ESC", BackBox, 24, Paper, TextAnchor.MiddleCenter);
             Label("↑ ↓  /  1~3   선택      ENTER   시작",
@@ -81,7 +84,7 @@ namespace Reorder
             Line(x, y + 13, x + 14, y - 1, 6, tint);
         }
 
-        static void Choice(int index, bool selected)
+        static void Choice(int index, bool selected, string name)
         {
             Rect r = Row(index);
             bool hover = Hover(r);
@@ -90,7 +93,7 @@ namespace Reorder
             Slab(r, fill, selected ? fill : hover ? Mint : Rule, 18);
             Label("0" + (index + 1), new Rect(r.x, r.y, 112, r.height), 40, accent, TextAnchor.MiddleCenter);
             Box(r.x + 111, r.y + 34, 2, 74, selected ? SelectedText : Rule);
-            Label(Names[index], new Rect(r.x + 144, r.y + 13, 465, 63), 36, selected ? Night : Paper);
+            Label(name, new Rect(r.x + 144, r.y + 13, 465, 63), 36, selected ? Night : Paper);
             Label(Goals[index], new Rect(r.x + 145, r.y + 74, 494, 50), 23, selected ? SelectedText : Muted);
             Chevron(r.xMax - 53, r.center.y, accent);
         }
