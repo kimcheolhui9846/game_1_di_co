@@ -1,0 +1,11 @@
+# Godot editor cache
+.godot/
+
+# Local export builds
+/build/
+/builds/
+/export/
+/exports/
+
+# Local coordination notes (root file only)
+/HANDOFF.md
