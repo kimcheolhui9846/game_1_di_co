@@ -155,4 +155,6 @@ Windows 렌더러 검사는 아래 명령으로 실행합니다. 실제 창에�
 
 ## 임시 아트
 
-`art/platform.jpg`는 Antigravity Nano Banana로 생성한 개발용 승강장 시안 A입니다. 인물은 Claude Code로 제작한 임시 SVG 네 점이며 최종 원화는 별도로 교체합니다. 배경이나 인물이 없어도 대체 도형으로 작전을 진행할 수 있습니다. [아트 교환 안내](docs/art-guide.md)와 [화면 기준](DESIGN.md)에 크기와 배치를 정리했습니다.
+`art/platform.jpg`는 Antigravity Nano Banana로 생성한 개발용 승강장 시안 A입니다. 인물은 Claude Code로 제작한 임시 SVG 네 점이며 최종 원화는 별도로 교체합니다. 배경이나 인물이 없어도 대체 도형으로 작전을 진행할 수 있습니다. [Godot 아트 교환 안내](docs/art-guide.md)와 [화면 기준](DESIGN.md)에 크기와 배치를 정리했습니다.
+
+Unity용 원화를 준비할 때는 [납품 가이드와 파일 검사 방법](docs/unity-art-handoff.md)을 참고하세요. 전신 한 장부터 확인할 수 있고, 최종 폴더에서는 전투 동작 16칸과 배경까지 검사합니다.

@@ -292,6 +292,17 @@ Play 검사는 훈련 전환, 잠긴 지연 선택과 우회, 재도전 후 잠�
 - `Assets/Reorder/Resources/Reorder`에 기존 배경 및 인물 리소스가 있습니다. 인물은 저장소의 `art/standins` SVG를 Godot 4.5.1에서 두 배 크기인 640×960 PNG로 렌더했습니다. 교체 시 파일명과 발 위치를 유지합니다.
 - `FirstOperation` 장면에서 여섯 작전과 적응 훈련을 모두 실행합니다. Windows 빌드용 에디터 코드는 `Tools/WindowsPlayer.cs`에서 임시 프로젝트로만 복사합니다.
 
+### Unity 원화 교체 전 검사
+
+[원화 납품 가이드](../docs/unity-art-handoff.md)에서 전신, 동작 부위 16개와 배경의 규격을 확인하세요.
+저장소 루트에서 다음 명령으로 현재 원화를 검사합니다. `-Path`에 납품 폴더나 파일 한 개를 지정할 수도 있습니다.
+검사만으로 이미지가 바뀌지는 않습니다. 두 번째 명령은 검사 도구의 회귀 테스트입니다.
+
+```powershell
+powershell.exe -NoProfile -File .\Unity\Tools\Test-ArtDelivery.ps1
+powershell.exe -NoProfile -File .\Unity\Tests\Test-ArtDelivery.ps1
+```
+
 ### 동작용 텍스처 다시 만들기
 
 저장소에는 16개 레이어를 모은 `motion.png`가 포함돼 있습니다. 원본 SVG를 변경했을 때만 저장소 루트에서 아래 명령을 실행합니다. `$Godot`은 Godot 4.5.1 콘솔 실행 파일의 전체 경로입니다.
