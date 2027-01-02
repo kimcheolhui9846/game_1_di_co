@@ -115,8 +115,8 @@ namespace Reorder
             return true;
         }
 
-        internal bool RecordChallengeResult() => screen == Screen.Gameplay && RecordSlot(Game) >= 0
-            && Challenge.Record(Game.Revision, Game.Result, Game.FifthOperation);
+        internal bool RecordChallengeResult() => screen == Screen.Gameplay
+            && Challenge.Record(Game.Revision, Game.Result, RecordSlot(Game));
 
         internal bool Retry()
         {

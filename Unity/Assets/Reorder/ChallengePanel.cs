@@ -19,6 +19,20 @@ namespace Reorder
             ? $"최고 {ChallengeRun.GradeFor(losses.Value)}  ·  {Count(losses.Value)}회"
             : "최고 기록 없음";
 
+        internal static void Summary(ChallengeRun run, int? best)
+        {
+            Label("다섯 작전 구조 완료", new Rect(453, 824, 515, 48), 30, Paper);
+            Label(Best(best), new Rect(978, 824, 400, 48), 26, Mint, TextAnchor.MiddleRight);
+
+            Label("작전별 재도전", new Rect(453, 879, 170, 48), 22, Paper);
+            for (int slot = 0; slot < 5; slot++)
+            {
+                float x = 623 + slot * 151;
+                Label((slot + 1).ToString("00"), new Rect(x, 879, 40, 48), 21, Muted, Center);
+                Label(Count(run.LossesAt(slot)) + "회", new Rect(x + 42, 879, 108, 48), 21, Mint);
+            }
+        }
+
         internal static void Selector(int? losses)
         {
             int size = losses == ChallengeRun.MaxLosses ? 21 : 24;

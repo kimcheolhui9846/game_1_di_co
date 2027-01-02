@@ -7,9 +7,12 @@ internal static class ChallengeRunTests
     {
         BeginAndLeaveBeforeFirstCommand();
         ProgressAndComplete();
+        KeepCompletedMixedCountsUntilMenuReturn();
         CapLossesAndResetOnAbandon();
+        RejectInvalidResultsAndSlots();
+        IgnoreOrdinaryOperationAndTraining();
         GradeThresholds();
-        Console.WriteLine("PASS challenge run: operation order, terminal controls, revision deduplication, loss cap, grades, exit");
+        Console.WriteLine("PASS challenge run: operation order, per-operation losses, terminal controls, revision deduplication, caps, grades, best, exit");
     }
 
     private static void BeginAndLeaveBeforeFirstCommand()
@@ -45,6 +48,7 @@ internal static class ChallengeRunTests
         Check(game.Result == Outcome.Loss && !menu.RecordChallengeResult() && !menu.RecordChallengeResult()
             && menu.Challenge.Losses == 1 && !menu.CanAdvance && !menu.Advance(),
             "one terminal loss counts once and rejects F");
+        CheckLosses(menu.Challenge, 1, 0, 0, 0, 0);
         Check(menu.CanRetry && menu.Retry() && !menu.Retry() && game.History.Count == 0
             && menu.Challenge.Losses == 1 && menu.NeedsAbandonConfirmation,
             "R retries only once and losses survive retry");
@@ -56,6 +60,9 @@ internal static class ChallengeRunTests
         int previewRevision = game.Revision;
         Check(!menu.ReturnToMenu() && game.Selected == Move.Bypass && game.Revision == previewRevision,
             "requesting the menu preserves the opening preview");
+        game.Cancel();
+        Check(!menu.RecordChallengeResult(), "preview cancellation records no result");
+        CheckLosses(menu.Challenge, 1, 0, 0, 0, 0);
         Play(game, Move.Delay, Move.Attack, Move.Attack);
         Check(!game.ShieldUp && game.Result == Outcome.Active && !menu.CanReturn && !menu.ConfirmAbandon(),
             "the second round remains ineligible for M");
@@ -69,6 +76,7 @@ internal static class ChallengeRunTests
         Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Pass, Move.Observe);
         Check(game.FifthFinalRound && game.Result == Outcome.Loss && !menu.RecordChallengeResult()
             && menu.Challenge.Losses == 2 && menu.NeedsAbandonConfirmation, "OP05 loss counts and requests confirmation");
+        CheckLosses(menu.Challenge, 1, 0, 0, 0, 1);
         Check(menu.Retry() && game.FifthOperation && !game.FifthFinalRound && !game.MarkActive
             && menu.Challenge.Losses == 2, "OP05 retries at round one");
         Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
@@ -76,13 +84,65 @@ internal static class ChallengeRunTests
             && menu.Challenge.Active && menu.Challenge.Finished && menu.Challenge.Losses == 2
             && ChallengeRun.GradeFor(menu.Challenge.Losses) == Grade.A && !menu.Advance(),
             "only the new OP05 win completes the run");
+        CheckLosses(menu.Challenge, 1, 0, 0, 0, 1);
+        int saves = 0;
+        var best = new ChallengeBest(_ => 2, (key, value) =>
+        {
+            saves++;
+            return true;
+        });
+        best.Record(menu.Challenge.Losses);
+        Check(best.Losses == 1 && saves == 0, "a two-loss run with one loss in each of two slots does not replace a one-loss best");
         Check(menu.CanReturn && !menu.NeedsAbandonConfirmation && menu.CanRetry, "completion permits M and R");
         Check(menu.Retry() && !menu.Retry() && ReferenceEquals(game, menu.Game)
             && OperationMenu.RecordSlot(game) == 0 && menu.Challenge.Active && !menu.Challenge.Finished
             && menu.Challenge.Losses == 0 && game.History.Count == 0,
             "R after completion restarts a fresh run using the same mission");
+        CheckLosses(menu.Challenge, 0, 0, 0, 0, 0);
         Check(menu.ReturnToMenu() && menu.SelectedIndex == 1 && menu.Launch() && game.SecondOperation,
             "ordinary operation selection survives an entire run");
+    }
+
+    private static void KeepCompletedMixedCountsUntilMenuReturn()
+    {
+        var menu = new OperationMenu();
+        Mission game = menu.Game;
+        ChallengeRun run = menu.Challenge;
+        Check(menu.Start() && menu.Select(OperationMenu.SixthOperationIndex) && menu.StartChallenge()
+            && OperationMenu.RecordSlot(game) == 0, "challenging from the OP06 row still starts at OP01");
+
+        Play(game, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckAdvance(menu, 1);
+        LoseAndRetry();
+        LoseAndRetry();
+        Play(game, Move.Delay, Move.Attack, Move.Attack, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckAdvance(menu, 2);
+        LoseAndRetry();
+        Play(game, Move.Bypass, Move.Attack, Move.Observe, Move.Delay, Move.Attack, Move.Suppress);
+        CheckAdvance(menu, 3);
+        LoseAndRetry();
+        Play(game, Move.Pass, Move.Observe, Move.Bypass, Move.Attack, Move.Suppress);
+        CheckAdvance(menu, 4);
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Bypass, Move.Suppress);
+        Check(game.Result == Outcome.Win && menu.RecordChallengeResult() && run.Finished, "winning OP05 freezes the run");
+        CheckLosses(run, 0, 2, 1, 1, 0);
+
+        int completedRevision = game.Revision;
+        game.Restart();
+        Play(game, Move.Delay, Move.Observe, Move.Attack, Move.Pass, Move.Observe);
+        Check(game.Revision > completedRevision && game.Result == Outcome.Loss && !menu.RecordChallengeResult()
+            && !run.HasRecorded(game.Revision) && run.Finished, "a later loss cannot alter a finished run");
+        CheckLosses(run, 0, 2, 1, 1, 0);
+        Check(menu.ReturnToMenu() && menu.SelectedIndex == OperationMenu.SixthOperationIndex
+            && !run.Active && !run.Finished, "leaving a finished run restores the OP06 selection");
+        CheckLosses(run, 0, 0, 0, 0, 0);
+
+        void LoseAndRetry()
+        {
+            Play(game, Move.Pass, Move.Attack);
+            Check(game.Result == Outcome.Loss && !menu.RecordChallengeResult() && menu.Retry(),
+                "an intermediate loss counts and permits a retry");
+        }
     }
 
     private static void CheckAdvance(OperationMenu menu, int destination)
@@ -106,11 +166,69 @@ internal static class ChallengeRunTests
             Check(menu.Game.Result == Outcome.Loss && !menu.RecordChallengeResult() && menu.Retry(),
                 "repeated losses each permit a retry");
         }
-        Check(menu.Challenge.Losses == 9999 && menu.NeedsAbandonConfirmation && !menu.ReturnToMenu()
-            && menu.ConfirmAbandon() && !menu.ConfirmAbandon(), "losses saturate and only confirmation abandons");
-        Check(menu.AtSelector && !menu.Challenge.Active && !menu.Challenge.Finished && menu.Challenge.Losses == 0
-            && menu.StartChallenge() && menu.Challenge.Losses == 0 && OperationMenu.RecordSlot(menu.Game) == 0,
+        Check(menu.Challenge.Losses == 9999, "total losses saturate at 9999");
+        CheckLosses(menu.Challenge, 9999, 0, 0, 0, 0);
+        Play(menu.Game, Move.Bypass, Move.Observe, Move.Suppress);
+        CheckAdvance(menu, 1);
+        Play(menu.Game, Move.Pass, Move.Attack);
+        Check(menu.Game.Result == Outcome.Loss && !menu.RecordChallengeResult() && menu.Challenge.Losses == 9999,
+            "an OP02 loss preserves the capped total");
+        CheckLosses(menu.Challenge, 9999, 1, 0, 0, 0);
+        Check(menu.NeedsAbandonConfirmation && !menu.ReturnToMenu() && menu.CanRetry,
+            "requesting abandonment keeps the terminal result available");
+        CheckLosses(menu.Challenge, 9999, 1, 0, 0, 0);
+        Check(menu.ConfirmAbandon() && !menu.ConfirmAbandon(), "only confirmation abandons");
+        Check(menu.AtSelector && !menu.Challenge.Active && !menu.Challenge.Finished && menu.Challenge.Losses == 0,
             "an abandoned run is discarded");
+        CheckLosses(menu.Challenge, 0, 0, 0, 0, 0);
+        Check(menu.StartChallenge() && menu.Challenge.Losses == 0 && OperationMenu.RecordSlot(menu.Game) == 0,
+            "starting after abandonment creates a fresh run");
+        CheckLosses(menu.Challenge, 0, 0, 0, 0, 0);
+    }
+
+    private static void RejectInvalidResultsAndSlots()
+    {
+        var run = new ChallengeRun();
+        run.Reset(true);
+        const int revision = 8;
+        Check(!run.Record(revision, Outcome.Loss, -1) && !run.Record(revision, Outcome.Win, 5)
+            && !run.Record(revision, Outcome.Active, 0) && !run.Record(revision, (Outcome)99, 4)
+            && !run.HasRecorded(revision) && !run.Finished,
+            "invalid slots and non-terminal results do not consume the revision");
+        Check(!run.Record(revision, Outcome.Loss, 0) && run.HasRecorded(revision) && run.Losses == 1,
+            "the same revision still accepts a valid loss");
+        Check(!run.Record(revision, Outcome.Loss, 1) && !run.Record(revision, Outcome.Win, 4) && !run.Finished,
+            "a recorded revision rejects duplicate losses and wins even at a different slot");
+        CheckLosses(run, 1, 0, 0, 0, 0);
+    }
+
+    private static void IgnoreOrdinaryOperationAndTraining()
+    {
+        foreach (int menuIndex in new[] { OperationMenu.SixthOperationIndex, 2 })
+        {
+            var menu = new OperationMenu();
+            Check(menu.Start() && menu.Select(menuIndex) && menu.Launch(), "launch ordinary OP06 or training");
+            Mission game = menu.Game;
+            Check(menuIndex == OperationMenu.SixthOperationIndex ? game.SixthOperation : game.Training,
+                "the selected mode launches outside the challenge");
+            Play(game, Move.Pass, Move.Attack);
+            Check(game.Result == Outcome.Loss && !menu.RecordChallengeResult() && !menu.Challenge.HasRecorded(game.Revision)
+                && !menu.Challenge.Active && menu.Challenge.Losses == 0 && menu.Retry(),
+                "ordinary OP06 and training losses retain their retry behavior without challenge counts");
+            CheckLosses(menu.Challenge, 0, 0, 0, 0, 0);
+        }
+    }
+
+    private static void CheckLosses(ChallengeRun run, params int[] expected)
+    {
+        int sum = 0;
+        for (int slot = 0; slot < 5; slot++)
+        {
+            int losses = run.LossesAt(slot);
+            Check(losses == expected[slot], $"OP{slot + 1:00} expected {expected[slot]} losses");
+            sum += losses;
+        }
+        Check(run.Losses == Math.Min(9999, sum), "the total matches the sum of all five slots up to the cap");
     }
 
     private static void GradeThresholds()
