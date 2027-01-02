@@ -19,6 +19,8 @@ namespace Reorder
         // Delay moves Warden back one slot. Bypass moves Raven forward one slot.
         private static readonly IReadOnlyList<Actor> Reordered =
             Array.AsReadOnly(new[] { Actor.Lucid, Actor.Aria, Actor.Raven, Actor.Warden });
+        private static readonly IReadOnlyList<Actor> RavenFirst =
+            Array.AsReadOnly(new[] { Actor.Lucid, Actor.Raven, Actor.Aria, Actor.Warden });
         private static readonly IReadOnlyList<Move> LucidChoices =
             Array.AsReadOnly(new[] { Move.Delay, Move.Bypass, Move.Pass });
         private static readonly IReadOnlyList<Move> AriaChoices =
@@ -39,7 +41,7 @@ namespace Reorder
         public int Charge { get; private set; } = 1;
         public Move Selected { get; private set; }
         public IReadOnlyList<Actor> Order { get; private set; } = InitialOrder;
-        public IReadOnlyList<Actor> DisplayOrder => Target == Actor.None ? Order : Reordered;
+        public IReadOnlyList<Actor> DisplayOrder => Target == Actor.None ? Order : OrderFor(Selected);
         public Actor Target => Selected switch
         {
             Move.Delay => Actor.Warden,
@@ -56,12 +58,16 @@ namespace Reorder
         };
 
         public IReadOnlyList<Move> History { get; private set; } = NoMoves;
-        public bool CanSuppress => !ShieldUp && Current == Actor.Raven && History[History.Count - 1] == Move.Observe;
+        public bool CanSuppress => !ShieldUp && Current == Actor.Raven &&
+            (ThirdOperation
+                ? ThirdFinalRound && History[History.Count - 1] == Move.Attack
+                : History[History.Count - 1] == Move.Observe);
 
         public bool SecondOperation { get; private set; }
         public bool ShieldUp => SecondOperation && counteredOpener == Move.None;
-        public Move BlockedOpener => DelayResisted ? Move.Delay : counteredOpener;
-        public bool CanSwitchOperation => !Training && (History.Count == 0 || Result != Outcome.Active);
+        public Move BlockedOpener => DelayResisted ? Move.Delay : ThirdFinalRound ? Move.Bypass : counteredOpener;
+        public bool CanSwitchOperation => !Training && !ThirdOperation && CanChangeOperation;
+        private bool CanChangeOperation => History.Count == 0 || Result != Outcome.Active;
 
         public bool SwitchOperation()
         {
@@ -73,11 +79,25 @@ namespace Reorder
             return true;
         }
 
+        public bool ThirdOperation { get; private set; }
+        public bool ThirdFinalRound { get; private set; }
+
+        public bool SwitchThirdOperation()
+        {
+            if (Training || SecondOperation || !CanChangeOperation)
+                return false;
+
+            ThirdOperation = !ThirdOperation;
+            Restart();
+            return true;
+        }
+
         public bool Training { get; private set; }
         public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
         public int SampleCount { get; private set; }
         public bool DelayResisted => Training && RecentOpeners.Count(move => move == Move.Delay) >= 2;
-        public bool CanSwitchMode => !SecondOperation && (Current == Actor.Lucid || Result != Outcome.Active);
+        public bool CanSwitchMode => !SecondOperation && !ThirdOperation &&
+            (Current == Actor.Lucid || Result != Outcome.Active);
 
         public bool SwitchMode()
         {
@@ -113,18 +133,23 @@ namespace Reorder
 
             bool breaksShield = ShieldUp && Current == Actor.Raven && move == Move.Attack
                 && History[History.Count - 1] == Move.Attack;
+            bool marksWeakness = ThirdOperation && !ThirdFinalRound && Current == Actor.Aria
+                && move == Move.Observe && History.Count == 2
+                && History[0] == Move.Bypass && History[1] == Move.Attack;
             Cancel();
             var history = new List<Move>(History) { move };
             if (IsReorder(move))
             {
-                Order = Reordered;
+                Order = OrderFor(move);
                 Charge--;
             }
 
-            if (breaksShield)
+            if (breaksShield || marksWeakness)
             {
-                // Raven can reach this turn only after a reorder. Counter it for phase II.
-                counteredOpener = History[0];
+                if (marksWeakness)
+                    ThirdFinalRound = true;
+                else
+                    counteredOpener = History[0];
                 turnIndex = 0;
                 Order = InitialOrder;
                 Charge = 1;
@@ -164,6 +189,7 @@ namespace Reorder
             Result = Outcome.Active;
             History = NoMoves;
             counteredOpener = Move.None;
+            ThirdFinalRound = false;
             Revision++;
         }
 
@@ -173,5 +199,8 @@ namespace Reorder
             && (move != Move.Suppress || CanSuppress);
 
         private static bool IsReorder(Move move) => move == Move.Delay || move == Move.Bypass;
+
+        private IReadOnlyList<Actor> OrderFor(Move move) =>
+            ThirdOperation && move == Move.Bypass ? RavenFirst : Reordered;
     }
 }

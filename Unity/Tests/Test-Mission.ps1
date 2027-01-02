@@ -31,6 +31,7 @@ try {
         "$project\Assets\Reorder\CombatCues.cs"
         "$PSScriptRoot\MissionTests.cs"
         "$PSScriptRoot\SecondOperationTests.cs"
+        "$PSScriptRoot\ThirdOperationTests.cs"
         "$PSScriptRoot\MenuTests.cs"
         "$PSScriptRoot\GuideTests.cs"
         "$PSScriptRoot\ProgressTests.cs"

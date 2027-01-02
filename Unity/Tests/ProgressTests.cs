@@ -6,6 +6,7 @@ internal static class ProgressTests
 {
     private const string FirstKey = "REORDER.v1.op01.complete";
     private const string SecondKey = "REORDER.v1.op02.complete";
+    private const string ThirdKey = "REORDER.v1.op03.complete";
 
     public static void Run()
     {
@@ -13,6 +14,7 @@ internal static class ProgressTests
         PersistsWinsIndependently(false);
         PersistsWinsIndependently(true);
         RecordsActualOperationAfterSwitch();
+        PersistsThirdWinInTheFourthRow();
         IgnoresNonWinningAndTrainingAttempts();
         RetriesFailedSaveAfterNextWin();
         Console.WriteLine("PASS operation progress: independent wins, reloads, invalid values, switches, no-op attempts and save retry");
@@ -22,14 +24,17 @@ internal static class ProgressTests
     {
         var store = new Store();
         var fresh = store.Load();
-        Check(!fresh.IsComplete(0) && !fresh.IsComplete(1) && store.Writes.Count == 0, "a new game has no saved completion");
+        Check(!fresh.IsComplete(0) && !fresh.IsComplete(1) && !fresh.IsComplete(3)
+            && store.Writes.Count == 0, "a new game has no saved completion");
         store.Values[FirstKey] = 2;
         store.Values[SecondKey] = 1;
+        store.Values[ThirdKey] = 1;
         var progress = store.Load();
         store.Values[SecondKey] = 0;
         Check(!progress.IsComplete(0) && progress.IsComplete(1), "load accepts only 1 and keeps the loaded state");
-        Check(!progress.IsComplete(-1) && !progress.IsComplete(2) && !progress.IsComplete(3), "only operation rows can be complete");
-        Check(store.Reads == 4 && store.Writes.Count == 0, "each instance reads two keys once without writing");
+        Check(!progress.IsComplete(-1) && !progress.IsComplete(2) && progress.IsComplete(3)
+            && !progress.IsComplete(4), "the new key marks OP03 on row four and leaves training unmarked");
+        Check(store.Reads == 6 && store.Writes.Count == 0, "each instance reads three keys once without writing");
     }
 
     private static void PersistsWinsIndependently(bool secondFirst)
@@ -64,6 +69,28 @@ internal static class ProgressTests
         var progress = new Store().Load();
         progress.Record(menu.Game);
         Check(!progress.IsComplete(0) && progress.IsComplete(1), "credit the current operation after a gameplay switch");
+    }
+
+    private static void PersistsThirdWinInTheFourthRow()
+    {
+        var store = new Store();
+        store.Values[FirstKey] = 1;
+        var progress = store.Load();
+        var game = new Mission();
+        Check(game.SwitchThirdOperation(), "open Reverse Infiltration");
+        Play(game, Move.Bypass, Move.Attack, Move.Observe);
+        Check(game.Result == Outcome.Active && game.ThirdFinalRound, "round one marks the weakness");
+        progress.Record(game);
+        Check(!progress.IsComplete(3) && store.Writes.Count == 0, "round one does not save completion");
+        Play(game, Move.Delay, Move.Attack, Move.Suppress);
+        Check(game.Result == Outcome.Win, "Reverse Infiltration rescue succeeds");
+        progress.Record(game);
+        progress.Record(game);
+        var reloaded = store.Load();
+        Check(reloaded.IsComplete(0) && !reloaded.IsComplete(1) && !reloaded.IsComplete(2)
+            && reloaded.IsComplete(3), "reload preserves the old OP01 mark and keeps training unmarked");
+        Check(store.Writes.Count == 1 && store.Writes[0] == ThirdKey,
+            "only the new operation key was saved");
     }
 
     private static void IgnoresNonWinningAndTrainingAttempts()

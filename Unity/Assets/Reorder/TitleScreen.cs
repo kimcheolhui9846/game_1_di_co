@@ -8,15 +8,17 @@ namespace Reorder
     {
         internal static readonly Rect StartBox = new Rect(128, 606, 435, 112);
         internal static readonly Rect BackBox = new Rect(128, 834, 192, 76);
-        internal static Rect Row(int i) => new Rect(128, 312 + 164 * i, 715, 142);
-        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련" };
-        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료" };
+        internal static Rect Row(int i) => new Rect(128, 300 + 132 * i, 715, 118);
+        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투" };
+        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료" };
         internal static string DisplayName(int index, OperationProgress progress) =>
             progress.IsComplete(index) ? CompletedNames[index] : Names[index];
+        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03" };
         static readonly string[] Goals = {
             "차례를 바꿔 생존자를 구하세요.",
             "방어막을 깨고 워든을 제압하세요.",
-            "반복한 명령을 막는 워든을 상대하세요."
+            "반복한 명령을 막는 워든을 상대하세요.",
+            "레이븐의 선제공격으로 약점을 찾으세요."
         };
         readonly Texture2D platform = Resources.Load<Texture2D>("Reorder/platform");
         readonly Texture2D aria = Resources.Load<Texture2D>("Reorder/aria");
@@ -64,7 +66,7 @@ namespace Reorder
             for (int i = 0; i < Names.Length; ++i) Choice(i, i == selected, DisplayName(i, progress));
             Slab(BackBox, Hover(BackBox) ? HoverFill : Night, Hover(BackBox) ? Mint : Rule);
             Label("뒤로   ESC", BackBox, 24, Paper, TextAnchor.MiddleCenter);
-            Label("↑ ↓  /  1~3   선택      ENTER   시작",
+            Label("↑ ↓  /  1~4   선택      ENTER   시작",
                 new Rect(328, 834, 515, 76), 23, Muted, TextAnchor.MiddleRight);
         }
 
@@ -91,10 +93,14 @@ namespace Reorder
             Color fill = selected ? (hover ? Paper : Mint) : hover ? HoverFill : Panel;
             Color accent = selected ? Night : hover ? Mint : Muted;
             Slab(r, fill, selected ? fill : hover ? Mint : Rule, 18);
-            Label("0" + (index + 1), new Rect(r.x, r.y, 112, r.height), 40, accent, TextAnchor.MiddleCenter);
-            Box(r.x + 111, r.y + 34, 2, 74, selected ? SelectedText : Rule);
-            Label(name, new Rect(r.x + 144, r.y + 13, 465, 63), 36, selected ? Night : Paper);
-            Label(Goals[index], new Rect(r.x + 145, r.y + 74, 494, 50), 23, selected ? SelectedText : Muted);
+            Label("단축키", new Rect(r.x, r.y + 9, 112, 35), 21, accent, TextAnchor.MiddleCenter);
+            var key = new Rect(r.x + 32, r.y + 49, 48, 48);
+            Slab(key, fill, accent, 7);
+            Label((index + 1).ToString(), key, 30, accent, TextAnchor.MiddleCenter);
+            Box(r.x + 111, r.y + 22, 2, 74, selected ? SelectedText : Rule);
+            Label(name, new Rect(r.x + 144, r.y + 6, 338, 57), 36, selected ? Night : Paper);
+            Label(RowTags[index], new Rect(r.x + 490, r.y + 6, 139, 57), 22, accent, TextAnchor.MiddleRight);
+            Label(Goals[index], new Rect(r.x + 145, r.y + 62, 494, 45), 23, selected ? SelectedText : Muted);
             Chevron(r.xMax - 53, r.center.y, accent);
         }
 

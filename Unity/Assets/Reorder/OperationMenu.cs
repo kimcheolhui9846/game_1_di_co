@@ -7,7 +7,8 @@ namespace Reorder
         private const int NormalIndex = 0;
         private const int SecondOperationIndex = 1;
         private const int TrainingIndex = 2;
-        private const int ChoiceCount = TrainingIndex + 1;
+        internal const int ThirdOperationIndex = 3;
+        private const int ChoiceCount = ThirdOperationIndex + 1;
 
         private Screen screen;
 
@@ -59,6 +60,7 @@ namespace Reorder
             {
                 SecondOperationIndex => Game.SwitchOperation(),
                 TrainingIndex => Game.SwitchMode(),
+                ThirdOperationIndex => Game.SwitchThirdOperation(),
                 _ => true
             };
             if (!ready)
@@ -84,6 +86,12 @@ namespace Reorder
                 if (!Game.SwitchOperation())
                     return false;
                 SelectedIndex = SecondOperationIndex;
+            }
+            else if (Game.ThirdOperation)
+            {
+                if (!Game.SwitchThirdOperation())
+                    return false;
+                SelectedIndex = ThirdOperationIndex;
             }
             else
             {
