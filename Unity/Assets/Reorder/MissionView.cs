@@ -15,6 +15,9 @@ namespace Reorder
         static readonly Rect CancelBox = new Rect(1358, 882, 188, 156);
         static readonly Rect ConfirmBox = new Rect(1562, 882, 295, 156);
         static readonly Rect RetryBox = new Rect(1400, 897, 420, 108);
+        static readonly Rect NextBox = new Rect(1400, 841, 420, 84);
+        static readonly Rect WinRetryBox = new Rect(1400, 941, 420, 84);
+        Rect RetryButton => Game.Result == Outcome.Win && !Game.Training ? WinRetryBox : RetryBox;
         static readonly Rect MenuBox = new Rect(62, 15, 266, 65);
         static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
         static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
@@ -211,7 +214,7 @@ namespace Reorder
             bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
             if (!settings.IsOpen && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
-                key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N) return;
+                key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
             e.Use();
             if (!held.Add(key)) return;
             if (settings.IsOpen)
@@ -243,6 +246,7 @@ namespace Reorder
             else if (Game.Result != Outcome.Active)
             {
                 if (key == KeyCode.R) Retry();
+                else if (key == KeyCode.F && !lostFocus) ChangeScreen(menu.Advance());
             }
             else if (number && index < Game.Choices.Count) Pick(Game.Choices[index]);
             else if (key == KeyCode.Escape) { Game.Cancel(); counterRejected = false; }
@@ -331,7 +335,12 @@ namespace Reorder
             if (Game.Result != Outcome.Active)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1) e.Use();
-                if (Button(RetryBox, "재도전")) Retry();
+                if (menu.CanAdvance && Button(NextBox, "다음 작전") && !lostFocus)
+                {
+                    ChangeScreen(menu.Advance());
+                    return;
+                }
+                if (Button(RetryButton, "재도전")) Retry();
                 return;
             }
             if (guide.Available)
@@ -674,8 +683,37 @@ namespace Reorder
                 Label("01     " + firstRound, new Rect(453, 943, 925, 41), 23, Muted);
                 Label("02     " + record, new Rect(453, 987, 925, 41), 23, Paper);
             }
-            Slab(RetryBox, Hover(RetryBox) ? Paper : Mint, Mint);
-            Label("재도전     [ R ]", RetryBox, 32, Night, Center);
+            if (menu.CanAdvance)
+            {
+                Slab(NextBox, Hover(NextBox) ? Paper : Mint, Mint);
+                Label(Game.SecondOperation ? "다음 작전 03    [ F ]" : "다음 작전 02    [ F ]",
+                    NextBox, 30, Night, Center);
+            }
+            else if (win && Game.ThirdOperation)
+            {
+                Label("작전별 최고", new Rect(1400, 831, 420, 40), 23, Muted, Center);
+                Label("01  " + BestMark(0), new Rect(1400, 873, 140, 52), 27, Mint, Center);
+                Label("02  " + BestMark(1), new Rect(1540, 873, 140, 52), 27, Mint, Center);
+                Label("03  " + BestMark(OperationMenu.ThirdOperationIndex), new Rect(1680, 873, 140, 52), 27, Mint, Center);
+            }
+            Rect retry = RetryButton;
+            if (menu.CanAdvance)
+            {
+                Slab(retry, Hover(retry) ? Highlight : Panel, Mint);
+                Label("재도전     [ R ]", retry, 29, Mint, Center);
+            }
+            else
+            {
+                Slab(retry, Hover(retry) ? Paper : Mint, Mint);
+                Label("재도전     [ R ]", retry, 32, Night, Center);
+            }
+        }
+
+        string BestMark(int index)
+        {
+            Grade best = ratings.Best(index);
+            if (best != Grade.None) return best.ToString();
+            return progress.IsComplete(index) ? "완료" : "—";
         }
     }
 }

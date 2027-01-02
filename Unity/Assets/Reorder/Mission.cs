@@ -92,6 +92,19 @@ namespace Reorder
             return true;
         }
 
+        internal bool CanAdvanceOperation => !Training && !ThirdOperation && Result == Outcome.Win;
+
+        internal bool AdvanceOperation()
+        {
+            if (!CanAdvanceOperation)
+                return false;
+
+            ThirdOperation = SecondOperation;
+            SecondOperation = !ThirdOperation;
+            Restart();
+            return true;
+        }
+
         public bool Training { get; private set; }
         public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
         public int SampleCount { get; private set; }
