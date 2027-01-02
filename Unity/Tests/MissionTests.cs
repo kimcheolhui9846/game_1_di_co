@@ -59,6 +59,7 @@ public static class MissionTests
             ReviewTests.Run();
             ChallengeBestTests.Run();
             ChallengeRunTests.Run();
+            PracticeBranchTests.Run();
             return 0;
         }
         catch (Exception error)

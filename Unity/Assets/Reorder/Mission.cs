@@ -311,13 +311,13 @@ namespace Reorder
             Revision++;
         }
 
-        private ReviewState CaptureReviewState()
+        internal ReviewState CaptureReviewState()
         {
             bool finalRound = ThirdFinalRound || FourthFinalRound || FifthFinalRound || (SecondOperation && !ShieldUp);
             return new ReviewState(Order, Current, Charge, finalRound ? 2 : 1, BlockedOpener, Result, MarkActive);
         }
 
-        private bool CanPlay(Move move) => Choices.Contains(move)
+        internal bool CanPlay(Move move) => Choices.Contains(move)
             && (!IsReorder(move) || Charge > 0)
             && move != BlockedOpener
             && (move != Move.Suppress || CanSuppress);

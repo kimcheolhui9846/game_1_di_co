@@ -8,6 +8,7 @@ namespace Reorder
         internal static readonly Rect Open = new Rect(1540, 15, 164, 65);
         internal static readonly Rect Previous = new Rect(304, 824, 270, 86);
         internal static readonly Rect Next = new Rect(594, 824, 270, 86);
+        internal static readonly Rect Practice = new Rect(884, 824, 272, 86);
         internal static readonly Rect Close = new Rect(1176, 824, 440, 86);
         const TextAnchor Center = TextAnchor.MiddleCenter;
         const TextAnchor Right = TextAnchor.MiddleRight;
@@ -77,7 +78,11 @@ namespace Reorder
 
         static string LockName(Move move) => move == Move.Delay ? "지연 차단" : "우회 차단";
 
-        internal static void Paint(Mission game, int index, string move)
+        internal static string Operation(Mission game) =>
+            game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
+                : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
+
+        internal static void Paint(Mission game, int index, string move, bool canPractice, bool practiceError)
         {
             ReviewStep step = game.ReviewSteps[index];
             int count = game.ReviewSteps.Count;
@@ -86,9 +91,7 @@ namespace Reorder
             Slab(new Rect(240, 116, 1440, 848), Night, Rule, 26);
             Box(304, 116, 132, 6, Mint);
             Label("전투 복기", new Rect(304, 158, 270, 66), 44, Paper);
-            string operation = game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
-                : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
-            Label(operation, new Rect(546, 165, 440, 56), 28, Muted);
+            Label(Operation(game), new Rect(546, 165, 440, 56), 28, Muted);
             for (int i = 0; i < count; i++)
                 Box(1440 - (count - i) * 59, 188, 48, 8, i == index ? Mint : Rule);
             Label($"{index + 1}  /  {count}", new Rect(1460, 155, 156, 72), 36, Mint, Right);
@@ -100,10 +103,12 @@ namespace Reorder
             OrderRow(step.After, 518, false);
             Color status = step.After.Result == Outcome.Loss ? Danger : Mint;
             Box(304, 693, 6, 54, status);
-            Label(Explain(game, step), new Rect(334, 678, 1282, 84), 31, status);
+            Label(practiceError ? "이 지점에서 연습을 시작할 수 없습니다." : Explain(game, step),
+                new Rect(334, 678, 1282, 84), 31, practiceError ? Danger : status);
             Box(304, 791, 1312, 2, Rule);
             Action(Previous, "←   이전", index > 0);
             Action(Next, "다음   →", index + 1 < count);
+            if (canPractice) Action(Practice, "여기서 연습  [ P ]", true);
             Action(Close, "결과로 돌아가기    [ Esc ]", true);
         }
 
