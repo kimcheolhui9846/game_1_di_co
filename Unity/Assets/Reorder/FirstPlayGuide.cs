@@ -8,7 +8,7 @@ namespace Reorder
 
         private Mission Game => menu.Game;
         private bool InStandardPlay =>
-            !menu.AtStart && !menu.AtSelector && !Game.Training && !Game.SecondOperation && !Game.ThirdOperation;
+            !menu.AtStart && !menu.AtSelector && !Game.Training && !Game.SecondOperation && !Game.ThirdOperation && !Game.FourthOperation;
         private bool PassedOpening => Game.History[0] == Move.Pass;
 
         public bool Available => InStandardPlay && Game.Result == Outcome.Active;

@@ -5,8 +5,7 @@ namespace Reorder
     internal sealed class OperationProgress
     {
         private static readonly string[] Keys =
-            { "REORDER.v1.op01.complete", "REORDER.v1.op02.complete", "REORDER.v1.op03.complete" };
-        private const int ThirdOperationSlot = 2;
+            { "REORDER.v1.op01.complete", "REORDER.v1.op02.complete", "REORDER.v1.op03.complete", "REORDER.v1.op04.complete" };
         private readonly bool[] completed = new bool[Keys.Length];
         private readonly bool[] persisted = new bool[Keys.Length];
         private readonly Func<string, bool> save;
@@ -18,20 +17,18 @@ namespace Reorder
                 completed[i] = persisted[i] = read(Keys[i]) == 1;
         }
 
-        internal bool IsComplete(int index) => index switch
+        internal bool IsComplete(int index)
         {
-            0 => completed[0],
-            1 => completed[1],
-            OperationMenu.ThirdOperationIndex => completed[ThirdOperationSlot],
-            _ => false
-        };
+            int slot = OperationMenu.RecordSlot(index);
+            return slot >= 0 && completed[slot];
+        }
 
         internal void Record(Mission game)
         {
             if (game.Result != Outcome.Win || game.Training)
                 return;
 
-            int index = game.ThirdOperation ? ThirdOperationSlot : game.SecondOperation ? 1 : 0;
+            int index = OperationMenu.RecordSlot(game);
             if (persisted[index])
                 return;
 

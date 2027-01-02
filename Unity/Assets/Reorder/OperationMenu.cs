@@ -8,7 +8,22 @@ namespace Reorder
         private const int SecondOperationIndex = 1;
         private const int TrainingIndex = 2;
         internal const int ThirdOperationIndex = 3;
-        private const int ChoiceCount = ThirdOperationIndex + 1;
+        internal const int FourthOperationIndex = 4;
+        private const int ChoiceCount = FourthOperationIndex + 1;
+
+        // Saved operations are contiguous. The training row has no saved slot.
+        internal static int RecordSlot(int menuIndex) => menuIndex switch
+        {
+            NormalIndex => 0,
+            SecondOperationIndex => 1,
+            ThirdOperationIndex => 2,
+            FourthOperationIndex => 3,
+            _ => -1
+        };
+
+        internal static int RecordSlot(Mission game) => RecordSlot(game.Training ? TrainingIndex
+            : game.FourthOperation ? FourthOperationIndex : game.ThirdOperation ? ThirdOperationIndex
+            : game.SecondOperation ? SecondOperationIndex : NormalIndex);
 
         private Screen screen;
 
@@ -24,7 +39,8 @@ namespace Reorder
             if (screen != Screen.Gameplay || !Game.AdvanceOperation())
                 return false;
 
-            SelectedIndex = Game.ThirdOperation ? ThirdOperationIndex : SecondOperationIndex;
+            SelectedIndex = Game.FourthOperation ? FourthOperationIndex
+                : Game.ThirdOperation ? ThirdOperationIndex : SecondOperationIndex;
             return true;
         }
 
@@ -71,6 +87,7 @@ namespace Reorder
                 SecondOperationIndex => Game.SwitchOperation(),
                 TrainingIndex => Game.SwitchMode(),
                 ThirdOperationIndex => Game.SwitchThirdOperation(),
+                FourthOperationIndex => Game.SwitchFourthOperation(),
                 _ => true
             };
             if (!ready)
@@ -102,6 +119,12 @@ namespace Reorder
                 if (!Game.SwitchThirdOperation())
                     return false;
                 SelectedIndex = ThirdOperationIndex;
+            }
+            else if (Game.FourthOperation)
+            {
+                if (!Game.SwitchFourthOperation())
+                    return false;
+                SelectedIndex = FourthOperationIndex;
             }
             else
             {

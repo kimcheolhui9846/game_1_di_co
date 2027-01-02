@@ -59,14 +59,15 @@ namespace Reorder
 
         public IReadOnlyList<Move> History { get; private set; } = NoMoves;
         public bool CanSuppress => !ShieldUp && Current == Actor.Raven &&
-            (ThirdOperation
-                ? ThirdFinalRound && History[History.Count - 1] == Move.Attack
+            (ThirdOperation || FourthOperation
+                ? (ThirdFinalRound || FourthFinalRound) && History[History.Count - 1] == Move.Attack
                 : History[History.Count - 1] == Move.Observe);
 
         public bool SecondOperation { get; private set; }
         public bool ShieldUp => SecondOperation && counteredOpener == Move.None;
-        public Move BlockedOpener => DelayResisted ? Move.Delay : ThirdFinalRound ? Move.Bypass : counteredOpener;
-        public bool CanSwitchOperation => !Training && !ThirdOperation && CanChangeOperation;
+        public Move BlockedOpener => DelayResisted || FourthFinalRound ? Move.Delay
+            : ThirdFinalRound ? Move.Bypass : counteredOpener;
+        public bool CanSwitchOperation => !Training && !ThirdOperation && !FourthOperation && CanChangeOperation;
         private bool CanChangeOperation => History.Count == 0 || Result != Outcome.Active;
 
         public bool SwitchOperation()
@@ -84,7 +85,7 @@ namespace Reorder
 
         public bool SwitchThirdOperation()
         {
-            if (Training || SecondOperation || !CanChangeOperation)
+            if (Training || SecondOperation || FourthOperation || !CanChangeOperation)
                 return false;
 
             ThirdOperation = !ThirdOperation;
@@ -92,15 +93,29 @@ namespace Reorder
             return true;
         }
 
-        internal bool CanAdvanceOperation => !Training && !ThirdOperation && Result == Outcome.Win;
+        public bool FourthOperation { get; private set; }
+        public bool FourthFinalRound { get; private set; }
+
+        public bool SwitchFourthOperation()
+        {
+            if (Training || SecondOperation || ThirdOperation || !CanChangeOperation)
+                return false;
+
+            FourthOperation = !FourthOperation;
+            Restart();
+            return true;
+        }
+
+        internal bool CanAdvanceOperation => !Training && !FourthOperation && Result == Outcome.Win;
 
         internal bool AdvanceOperation()
         {
             if (!CanAdvanceOperation)
                 return false;
 
+            FourthOperation = ThirdOperation;
             ThirdOperation = SecondOperation;
-            SecondOperation = !ThirdOperation;
+            SecondOperation = !ThirdOperation && !FourthOperation;
             Restart();
             return true;
         }
@@ -109,7 +124,7 @@ namespace Reorder
         public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
         public int SampleCount { get; private set; }
         public bool DelayResisted => Training && RecentOpeners.Count(move => move == Move.Delay) >= 2;
-        public bool CanSwitchMode => !SecondOperation && !ThirdOperation &&
+        public bool CanSwitchMode => !SecondOperation && !ThirdOperation && !FourthOperation &&
             (Current == Actor.Lucid || Result != Outcome.Active);
 
         public bool SwitchMode()
@@ -149,6 +164,8 @@ namespace Reorder
             bool marksWeakness = ThirdOperation && !ThirdFinalRound && Current == Actor.Aria
                 && move == Move.Observe && History.Count == 2
                 && History[0] == Move.Bypass && History[1] == Move.Attack;
+            bool startsTransmission = FourthOperation && !FourthFinalRound && Current == Actor.Aria
+                && move == Move.Observe && History[0] == Move.Pass;
             Cancel();
             var history = new List<Move>(History) { move };
             if (IsReorder(move))
@@ -157,10 +174,12 @@ namespace Reorder
                 Charge--;
             }
 
-            if (breaksShield || marksWeakness)
+            if (breaksShield || marksWeakness || startsTransmission)
             {
                 if (marksWeakness)
                     ThirdFinalRound = true;
+                else if (startsTransmission)
+                    FourthFinalRound = true;
                 else
                     counteredOpener = History[0];
                 turnIndex = 0;
@@ -203,6 +222,7 @@ namespace Reorder
             History = NoMoves;
             counteredOpener = Move.None;
             ThirdFinalRound = false;
+            FourthFinalRound = false;
             Revision++;
         }
 

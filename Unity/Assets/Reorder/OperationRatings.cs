@@ -8,10 +8,9 @@ namespace Reorder
 
     internal sealed class OperationRatings
     {
-        private const int ThirdOperationSlot = 2;
         private const int MaxRetries = 999;
         private static readonly string[] Keys =
-            { "REORDER.v1.op01.best", "REORDER.v1.op02.best", "REORDER.v1.op03.best" };
+            { "REORDER.v1.op01.best", "REORDER.v1.op02.best", "REORDER.v1.op03.best", "REORDER.v1.op04.best" };
 
         private readonly Grade[] best = new Grade[Keys.Length];
         private readonly Grade[] persisted = new Grade[Keys.Length];
@@ -36,13 +35,11 @@ namespace Reorder
         internal int LastRetries { get; private set; }
         internal int LastCommands { get; private set; }
 
-        internal Grade Best(int menuIndex) => menuIndex switch
+        internal Grade Best(int menuIndex)
         {
-            0 => best[0],
-            1 => best[1],
-            OperationMenu.ThirdOperationIndex => best[ThirdOperationSlot],
-            _ => Grade.None
-        };
+            int slot = OperationMenu.RecordSlot(menuIndex);
+            return slot >= 0 ? best[slot] : Grade.None;
+        }
 
         internal void Record(Mission game)
         {
@@ -61,7 +58,7 @@ namespace Reorder
                 return;
             }
 
-            int index = game.ThirdOperation ? ThirdOperationSlot : game.SecondOperation ? 1 : 0;
+            int index = OperationMenu.RecordSlot(game);
             LastRetries = retries[index];
             LastCommands = game.History.Count(move => move != Move.Close);
             if (game.Result == Outcome.Loss)

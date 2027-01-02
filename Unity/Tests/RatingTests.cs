@@ -10,6 +10,7 @@ internal static class RatingTests
 
     public static void Run()
     {
+        GradesSilentInfiltration();
         CountsAcceptedCommandsAndPriorLosses();
         GradesWinsAndResetsRetries();
         KeepsRetriesAcrossOperationAndTrainingSwitches();
@@ -18,6 +19,31 @@ internal static class RatingTests
         LoadsValidBestGradesIndependently();
         PersistsFailedHighGradeOnLaterLowerWin();
         Console.WriteLine("PASS operation ratings: command totals, prior losses, grade boundaries, operation isolation, reloads and save retry");
+    }
+
+    private static void GradesSilentInfiltration()
+    {
+        const string fourth = "REORDER.v1.op04.best";
+        var store = new Store();
+        store.Values[ThirdKey] = 3;
+        store.Values[fourth] = 9;
+        store.Values["REORDER.v1.op04.complete"] = 1;
+        var ratings = store.Load();
+        var game = new Mission();
+        Check(game.SwitchFourthOperation() && ratings.Best(4) == Grade.None, "legacy completion is not a grade");
+        Play(game, Move.Delay, Move.Observe, Move.Attack);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.None, 0, 3);
+        game.Restart();
+        Play(game, Move.Pass, Move.Observe);
+        ratings.Record(game);
+        Check(store.Writes == 0, "no writes on failure or transmission");
+        Play(game, Move.Bypass, Move.Attack, Move.Suppress);
+        ratings.Record(game);
+        CheckResult(ratings, Grade.A, 1, 5);
+        var restored = store.Load();
+        Check(store.Writes == 1 && restored.Best(4) == Grade.A && restored.Best(3) == Grade.S &&
+            restored.Best(0) == Grade.None && restored.Best(2) == Grade.None, "OP04 has a separate best");
     }
 
     private static void CountsAcceptedCommandsAndPriorLosses()
@@ -147,7 +173,7 @@ internal static class RatingTests
         var ratings = store.Load();
         Check(ratings.Best(0) == Grade.None && ratings.Best(1) == Grade.None && ratings.Best(3) == Grade.B,
             "one invalid value and one failed read do not hide a different operation's saved grade");
-        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(4) == Grade.None,
+        Check(ratings.Best(-1) == Grade.None && ratings.Best(2) == Grade.None && ratings.Best(5) == Grade.None,
             "training and invalid indices have no grade");
         Check(store.Writes == 0 && store.Values[legacyKey] == 1, "loading never modifies legacy completion");
         WinFirst(new Mission(), ratings);

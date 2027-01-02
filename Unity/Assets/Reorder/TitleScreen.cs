@@ -7,18 +7,19 @@ namespace Reorder
     internal sealed class TitleScreen
     {
         internal static readonly Rect StartBox = new Rect(128, 606, 435, 112);
-        internal static readonly Rect BackBox = new Rect(128, 834, 192, 76);
-        internal static Rect Row(int i) => new Rect(128, 300 + 132 * i, 715, 118);
-        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투" };
-        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료" };
+        internal static readonly Rect BackBox = new Rect(128, 906, 192, 76);
+        internal static Rect Row(int i) => new Rect(128, 256 + 127 * i, 715, 116);
+        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투", "무음 잠입" };
+        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료", Names[4] + " · 완료" };
         internal static string DisplayName(int index, OperationProgress progress, Grade best) =>
             progress.IsComplete(index) || best != Grade.None ? CompletedNames[index] : Names[index];
-        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03" };
+        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03", "작전 04" };
         static readonly string[] Goals = {
             "차례를 바꿔 생존자를 구하세요.",
             "방어막을 깨고 워든을 제압하세요.",
             "반복한 명령을 막는 워든을 상대하세요.",
-            "레이븐의 선제공격으로 약점을 찾으세요."
+            "레이븐의 선제공격으로 약점을 찾으세요.",
+            "들키지 않고 워든의 통신을 포착하세요."
         };
         readonly Texture2D platform = Resources.Load<Texture2D>("Reorder/platform");
         readonly Texture2D aria = Resources.Load<Texture2D>("Reorder/aria");
@@ -60,9 +61,9 @@ namespace Reorder
                 return;
             }
 
-            Wordmark(128, 110, .50f);
-            Label("작전 선택", new Rect(128, 209, 206, 69), 39, Paper);
-            Box(339, 246, 504, 2, Rule);
+            Wordmark(128, 71, .50f);
+            Label("작전 선택", new Rect(128, 166, 206, 69), 39, Paper);
+            Box(339, 203, 504, 2, Rule);
             for (int i = 0; i < Names.Length; ++i)
             {
                 Grade best = ratings.Best(i);
@@ -70,8 +71,8 @@ namespace Reorder
             }
             Slab(BackBox, Hover(BackBox) ? HoverFill : Night, Hover(BackBox) ? Mint : Rule);
             Label("뒤로   ESC", BackBox, 24, Paper, TextAnchor.MiddleCenter);
-            Label("↑ ↓  /  1~4   선택      ENTER   시작",
-                new Rect(328, 834, 515, 76), 23, Muted, TextAnchor.MiddleRight);
+            Label("↑ ↓  /  1~5   선택      ENTER   시작",
+                new Rect(328, 906, 515, 76), 23, Muted, TextAnchor.MiddleRight);
         }
 
         static bool Hover(Rect r) => Pixel(r).Contains(Event.current.mousePosition);
