@@ -24,10 +24,12 @@ $testExe = Join-Path ([IO.Path]::GetTempPath()) ("reorder-tests-" + [guid]::NewG
 try {
     $sources = @(
         "$project\Assets\Reorder\Mission.cs"
+        "$project\Assets\Reorder\OperationMenu.cs"
         "$project\Assets\Reorder\CombatMotion.cs"
         "$project\Assets\Reorder\CombatCues.cs"
         "$PSScriptRoot\MissionTests.cs"
         "$PSScriptRoot\SecondOperationTests.cs"
+        "$PSScriptRoot\MenuTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }

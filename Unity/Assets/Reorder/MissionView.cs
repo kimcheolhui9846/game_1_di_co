@@ -15,15 +15,21 @@ namespace Reorder
         static readonly Rect CancelBox = new Rect(1358, 882, 188, 156);
         static readonly Rect ConfirmBox = new Rect(1562, 882, 295, 156);
         static readonly Rect RetryBox = new Rect(1400, 897, 420, 108);
+        static readonly Rect MenuBox = new Rect(62, 15, 266, 65);
         static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
         static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
         const TextAnchor Center = TextAnchor.MiddleCenter, Right = TextAnchor.MiddleRight;
         static readonly Color Highlight = Hex("193a38"), Alarm = Hex("32241f");
         readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
-        public Mission Game { get; } = new Mission();
+        readonly OperationMenu menu = new OperationMenu();
+        public Mission Game => menu.Game;
+        public bool AtStart => menu.AtStart;
+        public bool AtSelector => menu.AtSelector;
+        public int TitleSelection => menu.SelectedIndex;
         readonly CombatMotion motion = new CombatMotion();
         public CombatFrame MotionFrame => motion.Sample(Game.Revision, Time.unscaledTime);
         Station station;
+        TitleScreen title;
         CombatAudio sounds;
         float endTime;
         string record, firstRound;
@@ -33,6 +39,7 @@ namespace Reorder
         {
             Init();
             station = new Station();
+            title = new TitleScreen();
             sounds = new CombatAudio(gameObject);
             useGUILayout = false;
         }
@@ -40,7 +47,11 @@ namespace Reorder
         void OnEnable() => sounds.Enable();
         void Update() => sounds.Update(Game.Revision, Time.unscaledTime);
         void OnDisable() => sounds.Disable();
-        void OnDestroy() => Release();
+        void OnDestroy()
+        {
+            title?.Release();
+            Release();
+        }
         void OnApplicationFocus(bool focused)
         {
             if (focused) return;
@@ -84,6 +95,16 @@ namespace Reorder
         static string FormatMoves(IEnumerable<Move> moves) =>
             string.Join("   >   ", moves.Select(m => Titles[(int)m]));
 
+        void ChangeScreen(bool changed)
+        {
+            if (!changed) return;
+            // Release any mouse press on the previous screen. Keep keyboard holds until key-up.
+            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+            sounds.Clear();
+            counterRejected = false;
+            record = firstRound = null;
+        }
+
         void Keyboard(Event e)
         {
             if (e.type == EventType.KeyUp) { held.Remove(e.keyCode); return; }
@@ -91,11 +112,25 @@ namespace Reorder
             KeyCode key = e.keyCode;
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < 3;
-            if (!number && key != KeyCode.Return && key != KeyCode.KeypadEnter &&
+            bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
+            if (!number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N) return;
             e.Use();
             if (!held.Add(key)) return;
-            if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
+            if (AtStart)
+            {
+                if (enter) ChangeScreen(menu.Start());
+            }
+            else if (AtSelector)
+            {
+                if (number) menu.Select(index);
+                else if (key == KeyCode.UpArrow) menu.Step(-1);
+                else if (key == KeyCode.DownArrow) menu.Step(1);
+                else if (key == KeyCode.Escape) ChangeScreen(menu.Back());
+                else if (enter) ChangeScreen(menu.Launch());
+            }
+            else if (key == KeyCode.M) ChangeScreen(menu.ReturnToMenu());
+            else if (key == KeyCode.T) AfterSwitch(Game.SwitchMode());
             else if (key == KeyCode.N) AfterSwitch(Game.SwitchOperation());
             else if (Game.Result != Outcome.Active)
             {
@@ -103,7 +138,7 @@ namespace Reorder
             }
             else if (number && index < Game.Choices.Count) Pick(Game.Choices[index]);
             else if (key == KeyCode.Escape) { Game.Cancel(); counterRejected = false; }
-            else if (key == KeyCode.Return || key == KeyCode.KeypadEnter) Confirm();
+            else if (enter) Confirm();
         }
 
         Rect Card(int index)
@@ -121,7 +156,30 @@ namespace Reorder
 
         void Controls(Event e)
         {
-            Keyboard(e);
+            if (e.isKey) { Keyboard(e); return; }
+            if (AtStart || AtSelector)
+            {
+                if (e.type == EventType.MouseDown && e.clickCount > 1) { e.Use(); return; }
+                if (AtStart)
+                {
+                    if (Button(TitleScreen.StartBox, "시작")) ChangeScreen(menu.Start());
+                    return;
+                }
+                if (Button(TitleScreen.BackBox, "뒤로")) { ChangeScreen(menu.Back()); return; }
+                for (int i = 0; i < TitleScreen.Names.Length; ++i)
+                {
+                    if (!Button(TitleScreen.Row(i), TitleScreen.Names[i])) continue;
+                    menu.Select(i);
+                    ChangeScreen(menu.Launch());
+                    return;
+                }
+                return;
+            }
+            if (menu.CanReturn && Button(MenuBox, Game.Training ? "훈련 종료" : "메뉴"))
+            {
+                ChangeScreen(menu.ReturnToMenu());
+                return;
+            }
             if (Game.CanSwitchOperation)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1 && Pixel(OperationBox).Contains(e.mousePosition))
@@ -167,6 +225,7 @@ namespace Reorder
             GUI.color = Night;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = previous;
+            if (AtStart || AtSelector) { title.Paint(AtStart, TitleSelection); return; }
             Header();
             float aperture = 0;
             if (Game.Result != Outcome.Active)
@@ -182,8 +241,16 @@ namespace Reorder
 
         void Header()
         {
-            for (int i = 0; i < 3; i++) Line(63 + 15*i, 65, 77 + 15*i, 30, 9, Mint);
-            Label("RE:ORDER", new Rect(126, 15, 222, 66), 41, Paper);
+            if (menu.CanReturn)
+            {
+                Slab(MenuBox, Hover(MenuBox) ? Highlight : Panel, Hover(MenuBox) ? Mint : Rule);
+                Label(Game.Training ? "훈련 종료   [ M ]" : "메뉴   [ M ]", MenuBox, 26, Mint, Center);
+            }
+            else
+            {
+                for (int i = 0; i < 3; i++) Line(63 + 15*i, 65, 77 + 15*i, 30, 9, Mint);
+                Label("RE:ORDER", new Rect(126, 15, 222, 66), 41, Paper);
+            }
             Box(357, 28, 2, 41, Rule);
             Label(Game.Training ? "적응 훈련" : Game.SecondOperation ? "OP. 02" : "OP. 01",
                 new Rect(386, 20, 136, 56), 26, Mint);

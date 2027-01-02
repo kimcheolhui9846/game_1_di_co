@@ -15,10 +15,13 @@ namespace Reorder.Editor
         [MenuItem("REORDER/Check second operation")]
         public static void RunSecond() => Start(ExerciseSecond);
 
+        [MenuItem("REORDER/Check title menu")]
+        public static void RunMenu() => Start(ExerciseMenu);
+
         static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
-            if (!EditorApplication.isPlaying || view == null || view.Game.Revision != 0)
+            if (!EditorApplication.isPlaying || view == null || !view.AtStart || view.Game.Revision != 0)
                 throw new InvalidOperationException("Start a fresh FirstOperation Play session first.");
 
             var steps = exercise(view);
@@ -40,24 +43,110 @@ namespace Reorder.Editor
             if (!ok) throw new InvalidOperationException("REORDER check failed: " + step);
         }
 
+        static void Send(KeyCode key, EventType type) =>
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = type, keyCode = key });
+
         static void Key(KeyCode key)
         {
-            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = key });
-            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = key });
+            Send(key, EventType.KeyDown);
+            Send(key, EventType.KeyUp);
         }
+
+        static void Pointer(MissionView view, EventType type, float x, float y, int count = 1) =>
+            EditorGUIUtility.QueueGameViewInputEvent(new Event {
+                type = type, button = 0, clickCount = count, mousePosition = view.ScreenPoint(x, y)
+            });
 
         static void Click(MissionView view, float x, float y, int count = 1)
         {
-            foreach (var type in new[] { EventType.MouseDown, EventType.MouseUp })
-                EditorGUIUtility.QueueGameViewInputEvent(new Event {
-                    type = type, button = 0, clickCount = count, mousePosition = view.ScreenPoint(x, y)
-                });
+            Pointer(view, EventType.MouseDown, x, y, count);
+            Pointer(view, EventType.MouseUp, x, y, count);
+        }
+
+        static IEnumerator ExerciseMenu(MissionView view)
+        {
+            yield return null;
+            var m = view.Game;
+            var audio = view.GetComponent<AudioSource>();
+            void BlockedKeys() { Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.R); Key(KeyCode.M); }
+            void Hold(KeyCode key) => Send(key, EventType.KeyDown);
+            void Release(KeyCode key) => Send(key, EventType.KeyUp);
+            BlockedKeys(); Key(KeyCode.Alpha3); Key(KeyCode.Escape);
+            Click(view, 500, 935);
+            yield return null;
+            Check(view.AtStart && m.Revision == 0 && view.TitleSelection == 0 && m.Selected == Move.None,
+                "start isolates battle and selector");
+            Click(view, 300, 660);
+            Click(view, 300, 660, 2);
+            yield return null;
+            Check(view.AtSelector && m.Revision == 0, "double click stops at selector");
+            BlockedKeys(); Click(view, 500, 935); Click(view, 250, -25);
+            Pointer(view, EventType.MouseDown, 300, 380);
+            yield return null;
+            Pointer(view, EventType.MouseUp, 300, 550);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 0 && m.Revision == 0 && m.Selected == Move.None,
+                "selector ignores battle, margin and drag across rows");
+            Key(KeyCode.UpArrow); Key(KeyCode.Escape);
+            yield return null;
+            Check(view.AtStart && view.TitleSelection == 2, "wrap and back");
+            Hold(KeyCode.Return); Hold(KeyCode.Return);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 2, "held Enter opens list only");
+            Release(KeyCode.Return); Click(view, 185, 870);
+            yield return null;
+            Check(view.AtStart, "mouse back");
+            Key(KeyCode.KeypadEnter); Key(KeyCode.DownArrow);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 0, "cursor retained and wraps");
+            Hold(KeyCode.Return); Key(KeyCode.Alpha1); Hold(KeyCode.Return);
+            yield return null;
+            Check(!view.AtSelector && !view.AtStart && m.Selected == Move.Delay && m.History.Count == 0,
+                "held launch cannot confirm a preview");
+            Release(KeyCode.Return); Hold(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && m.Selected == Move.None && m.Revision == 1, "preview cleared on menu");
+            Click(view, 300, 550); Hold(KeyCode.M); Key(KeyCode.T);
+            yield return null;
+            Check(!view.AtSelector && m.SecondOperation && m.ShieldUp && !m.Training, "row beats cursor, held M ignored");
+            Release(KeyCode.M); Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 1 && !m.SecondOperation, "OP02 to normal state");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(!view.AtSelector && !m.SecondOperation && !m.Training && m.Selected == Move.None, "clean OP01 launch");
+            Key(KeyCode.N); Click(view, 200, 45);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 1, "remember actual operation after N");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Training && m.SampleCount == 3 && m.Selected == Move.None, "direct training");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return); Key(KeyCode.M);
+            yield return null;
+            Check(!view.AtSelector && m.Current == Actor.Aria, "no mid-game exit");
+            Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Loss && m.SampleCount == 2, "training result recorded");
+            Key(KeyCode.R);
+            yield return null;
+            Check(m.Training && m.SampleCount == 2 && m.History.Count == 0, "retry keeps training");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return); Key(KeyCode.Alpha2); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Loss, "result before exit");
+            Click(view, 200, 45);
+            yield return null;
+            Check(view.AtSelector && view.TitleSelection == 2 && m.RecentOpeners.Count == 0 &&
+                !m.Training && audio.clip == null && !view.MotionFrame.Active, "training exit clears history and effects");
+            Debug.Log("PASS REORDER menu: start, selector, all modes, held keys, pointer and result return.");
         }
 
         // Unity queues input for the following player loop. Assert only after OnGUI has processed it.
         static IEnumerator ExerciseSecond(MissionView view)
         {
             yield return null;
+            Key(KeyCode.Return); Key(KeyCode.Return);
+            yield return null;
+            Check(!view.AtStart && !view.AtSelector, "enter first operation before N");
             var m = view.Game;
             var source = view.GetComponent<AudioSource>();
             void Execute(KeyCode key) { Key(key); Key(KeyCode.Return); }
@@ -91,9 +180,10 @@ namespace Reorder.Editor
                 m.Current == Actor.Lucid && m.History.Count == 3 && view.MotionFrame.Source == Actor.Raven,
                 "break retains strike and restores one charge");
             int revision = m.Revision;
-            Key(KeyCode.Return); Key(KeyCode.N); Key(KeyCode.T);
+            Key(KeyCode.Return); Key(KeyCode.N); Key(KeyCode.T); Key(KeyCode.M);
             yield return null;
-            Check(m.Revision == revision && !m.CanSwitchOperation, "no accidental second opener");
+            Check(m.Revision == revision && !m.CanSwitchOperation && !view.AtSelector && m.History.Count == 3,
+                "no accidental second opener or menu");
             Key(KeyCode.Alpha2);
             yield return null;
             Check(m.Selected == Move.Bypass && m.DisplayOrder[2] == Actor.Raven, "other route preview");
@@ -159,16 +249,16 @@ namespace Reorder.Editor
         static IEnumerator Exercise(MissionView view)
         {
             yield return null;
+            Click(view, 300, 660);
+            yield return null;
+            Click(view, 300, 380);
+            yield return null;
+            Check(!view.AtStart && !view.AtSelector && !view.Game.Training && !view.Game.SecondOperation,
+                "mouse launch first operation");
             var m = view.Game;
             var source = view.GetComponent<AudioSource>();
             bool HasSound(string name) => source.clip != null && source.clip.name == name;
-            void Pointer(EventType type, float x, float y)
-            {
-                EditorGUIUtility.QueueGameViewInputEvent(new Event {
-                    type = type, button = 0, clickCount = 1,
-                    mousePosition = view.ScreenPoint(x, y)
-                });
-            }
+            void Pointer(EventType type, float x, float y) => MissionChecks.Pointer(view, type, x, y);
             Check(source != null && source.clip == null && !source.loop && !source.playOnAwake &&
                 source.spatialBlend == 0, "silent 2D audio source");
             Check(UnityEngine.Object.FindObjectsByType<AudioListener>()
