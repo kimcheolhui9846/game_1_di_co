@@ -10,6 +10,9 @@ internal static class PracticeBranchTests
     {
         CheckGuards();
         CheckInconsistentReplay();
+        CheckFirstDifference();
+        CheckOriginalSnapshot();
+        CheckCorruptComparison();
 
         int routes = 0;
         int anchors = 0;
@@ -42,8 +45,7 @@ internal static class PracticeBranchTests
                 for (int index = 0; index < steps.Length; index++)
                 {
                     Check(PracticeBranch.Eligible(menu, index), "ordinary loss anchor eligibility");
-                    CheckContinuations(menu, row, ending.Take(index).ToArray(), index,
-                        Array.Empty<Move>(), ref continuations);
+                    CheckContinuations(menu, row, ending, index, Array.Empty<Move>(), ref continuations);
                     anchors++;
                 }
 
@@ -54,8 +56,8 @@ internal static class PracticeBranchTests
             }
         }
 
-        Check(routes == 64 && anchors > routes && continuations > anchors, "exhaustive route coverage");
-        Console.WriteLine($"PASS practice: {routes} normal routes, {anchors} losing anchors, {continuations} terminal continuations, guards and isolation");
+        Check(routes == 64 && anchors == 220 && continuations == 1273, "exhaustive route coverage");
+        Console.WriteLine($"PASS practice: {routes} normal routes, {anchors} losing anchors, {continuations} terminal comparisons, guards and isolation");
     }
 
     private static void CheckGuards()
@@ -85,8 +87,7 @@ internal static class PracticeBranchTests
     {
         var menu = Launch(0);
         Play(menu.Game, new[] { Move.Pass, Move.Observe });
-        var field = typeof(Mission).GetField("reviewSteps", BindingFlags.Instance | BindingFlags.NonPublic);
-        var steps = (List<ReviewStep>)field.GetValue(menu.Game);
+        var steps = MutableReview(menu.Game);
         var original = steps[0];
         steps[0] = new ReviewStep(original.Before, Move.Delay, original.After);
         Check(PracticeBranch.Eligible(menu, 1) && PracticeBranch.Create(menu, 1) == null,
@@ -95,21 +96,18 @@ internal static class PracticeBranchTests
             "failed reconstruction leaves source untouched");
     }
 
-    private static void CheckContinuations(OperationMenu menu, int row, Move[] prefix, int index,
+    private static void CheckContinuations(OperationMenu menu, int row, Move[] originalMoves, int index,
         Move[] continuation, ref int terminals)
     {
         var practice = PracticeBranch.Create(menu, index);
         Mission expected = Launch(row).Game;
-        Play(expected, prefix);
+        Play(expected, originalMoves.Take(index));
         Check(practice != null && practice.Index == index && !practice.LastStep.HasValue
             && practice.OriginalMove == menu.Game.ReviewSteps[index].Move,
             "start at exact anchor and exclude prefix from practice feedback");
+        CheckNoComparison(practice, "new practice has no comparison");
         CheckState(practice.State, menu.Game.ReviewSteps[index].Before, "anchor snapshot");
-        foreach (Move move in continuation)
-        {
-            int slot = Array.IndexOf(practice.Choices.ToArray(), move);
-            Check(practice.Pick(slot) && practice.Confirm(), "commit practice command " + move);
-        }
+        Play(practice, continuation);
 
         Play(expected, continuation);
         var expectedState = expected.ReviewSteps.Count == 0
@@ -133,9 +131,11 @@ internal static class PracticeBranchTests
         if (expected.Result != Outcome.Active)
         {
             Check(practice.Choices.Count == 0, "terminal practice prohibits commands");
+            CheckTerminalComparison(practice.Comparison, index, originalMoves, continuation, menu.Game, expected);
             terminals++;
             return;
         }
+        CheckNoComparison(practice, "active practice has no comparison");
 
         int legalCount = 0;
         for (int slot = 0; slot < expected.Choices.Count; slot++)
@@ -161,10 +161,106 @@ internal static class PracticeBranchTests
             expected.Cancel();
             Check(practice.Selected == Move.None && practice.DisplayOrder.SequenceEqual(expected.Order)
                 && !practice.Confirm(), "cancel restores live order without committing");
-            CheckContinuations(menu, row, prefix, index, continuation.Append(move).ToArray(), ref terminals);
+            CheckNoComparison(practice, "cancel never creates a comparison");
+            CheckContinuations(menu, row, originalMoves, index, continuation.Append(move).ToArray(), ref terminals);
             legalCount++;
         }
         Check(legalCount > 0, "active practice always has a continuation");
+    }
+
+    private static void CheckFirstDifference()
+    {
+        var menu = Launch(0);
+        Play(menu.Game, new[] { Move.Delay, Move.Observe, Move.Attack });
+        var practice = PracticeBranch.Create(menu, 0);
+        Check(practice.Pick(1) && practice.Selected == Move.Bypass, "preview a different first move");
+        practice.Cancel();
+        CheckNoComparison(practice, "cancelled first move is absent from comparison");
+        Play(practice, new[] { Move.Delay, Move.Observe, Move.Suppress });
+
+        var comparison = practice.Comparison;
+        Check(comparison.Kind == ComparisonKind.Difference && comparison.Ordinal == 3,
+            "the first change is the third confirmed command");
+        Check(comparison.Original.Move == Move.Attack && comparison.Trial.Move == Move.Suppress
+            && comparison.Original.After.Result == Outcome.Loss && comparison.Trial.After.Result == Outcome.Win
+            && comparison.Original.After.Order.SequenceEqual(comparison.Trial.After.Order),
+            "different commands and outcomes can leave the same order");
+        Check(!practice.Confirm() && practice.Comparison.Equals(comparison), "duplicate confirm preserves comparison");
+
+        var retry = PracticeBranch.Create(menu, practice.Index);
+        CheckNoComparison(retry, "restarting at the same anchor clears comparison");
+        Play(retry, new[] { Move.Delay, Move.Observe, Move.Attack });
+        Check(retry.Comparison.Kind == ComparisonKind.Identical && retry.Comparison.Ordinal == 0,
+            "replaying the same confirmed moves is identical");
+    }
+
+    private static void CheckOriginalSnapshot()
+    {
+        var menu = Launch(0);
+        Play(menu.Game, new[] { Move.Delay, Move.Observe, Move.Attack });
+        var recorded = menu.Game.ReviewSteps[2];
+        var practice = PracticeBranch.Create(menu, 0);
+        menu.Game.Restart();
+        Check(menu.Game.ReviewSteps.Count == 0, "restart clears the original live review");
+
+        Play(practice, new[] { Move.Delay, Move.Observe, Move.Suppress });
+        Check(practice.Comparison.Kind == ComparisonKind.Difference && practice.Comparison.Ordinal == 3,
+            "active practice owns its copy of the original review");
+        CheckStep(practice.Comparison.Original, recorded, "preserved original step");
+    }
+
+    private static void CheckCorruptComparison()
+    {
+        Move[] originalMoves = { Move.Delay, Move.Observe, Move.Attack };
+        Move[] changedMoves = { Move.Delay, Move.Observe, Move.Suppress };
+        var menu = Launch(0);
+        Play(menu.Game, originalMoves);
+        var steps = MutableReview(menu.Game);
+        var removed = steps[2];
+        steps.RemoveAt(2);
+        var truncated = PracticeBranch.Create(menu, 0);
+        Play(truncated, originalMoves);
+        CheckNoComparison(truncated, "record ending before any difference is unavailable");
+
+        steps.Add(new ReviewStep(steps[1].Before, removed.Move, removed.After));
+        var differentActor = PracticeBranch.Create(menu, 0);
+        Play(differentActor, changedMoves);
+        CheckNoComparison(differentActor, "different pre-command state cannot be compared");
+
+        steps[2] = new ReviewStep(removed.Before, Move.Observe, removed.After);
+        var invalidMove = PracticeBranch.Create(menu, 0);
+        Play(invalidMove, changedMoves);
+        CheckNoComparison(invalidMove, "an action from a different actor cannot be recorded as a difference");
+
+        steps[2] = new ReviewStep(removed.Before, Move.Suppress, removed.After);
+        var impossibleLoss = PracticeBranch.Create(menu, 0);
+        Play(impossibleLoss, originalMoves);
+        CheckNoComparison(impossibleLoss, "a winning suppression cannot appear in a losing review");
+
+        steps[2] = new ReviewStep(removed.Before, removed.Move, default);
+        var invalidOrder = PracticeBranch.Create(menu, 0);
+        Play(invalidOrder, changedMoves);
+        CheckNoComparison(invalidOrder, "a missing after order cannot be displayed");
+    }
+
+    private static void CheckTerminalComparison(PracticeComparison actual, int index, Move[] originalMoves,
+        Move[] continuation, Mission original, Mission expected)
+    {
+        var matches = originalMoves.Skip(index).Zip(continuation, (originalMove, trialMove) => originalMove == trialMove);
+        int offset = matches.TakeWhile(same => same).Count();
+        if (offset == Math.Min(originalMoves.Length - index, continuation.Length))
+        {
+            Check(originalMoves.Length == index + continuation.Length
+                && actual.Kind == ComparisonKind.Identical && actual.Ordinal == 0,
+                "unchanged terminal commands are identical");
+            return;
+        }
+
+        int stepIndex = index + offset;
+        Check(actual.Kind == ComparisonKind.Difference && actual.Ordinal == stepIndex + 1,
+            "terminal comparison uses the earliest differing confirmed command");
+        CheckStep(actual.Original, original.ReviewSteps[stepIndex], "first changed original step");
+        CheckStep(actual.Trial, expected.ReviewSteps[stepIndex], "first changed practice step");
     }
 
     private static void FindEndings(int row, Move[] path, List<Move[]> endings)
@@ -195,6 +291,31 @@ internal static class PracticeBranchTests
     {
         foreach (Move move in moves)
             Check(game.Commit(move, game.Revision), "normal command " + move);
+    }
+
+    private static void Play(PracticeBranch practice, IEnumerable<Move> moves)
+    {
+        foreach (Move move in moves)
+        {
+            int slot = Array.IndexOf(practice.Choices.ToArray(), move);
+            Check(practice.Pick(slot) && practice.Confirm(), "commit practice command " + move);
+        }
+    }
+
+    private static List<ReviewStep> MutableReview(Mission game)
+    {
+        var field = typeof(Mission).GetField("reviewSteps", BindingFlags.Instance | BindingFlags.NonPublic);
+        return (List<ReviewStep>)field.GetValue(game);
+    }
+
+    private static void CheckNoComparison(PracticeBranch practice, string description) =>
+        Check(practice.Comparison.Kind == ComparisonKind.Unavailable && practice.Comparison.Ordinal == 0, description);
+
+    private static void CheckStep(ReviewStep actual, ReviewStep expected, string description)
+    {
+        Check(actual.Move == expected.Move, description + " command");
+        CheckState(actual.Before, expected.Before, description + " before");
+        CheckState(actual.After, expected.After, description + " after");
     }
 
     private static void CheckUnavailable(OperationMenu menu, int index, string reason) =>

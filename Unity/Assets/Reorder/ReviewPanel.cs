@@ -83,11 +83,18 @@ namespace Reorder
             game.SixthOperation ? "과부하" : game.FifthOperation ? "잔상 추적" : game.Training ? "적응 훈련" : game.SecondOperation ? "이중 봉쇄"
                 : game.ThirdOperation ? "역순 침투" : game.FourthOperation ? "무음 잠입" : "첫 작전";
 
-        internal static void Paint(Mission game, int index, string move, bool canPractice, bool practiceError)
+        private static bool HasOrder(ReviewState state)
+        {
+            if (state.Order == null || state.Order.Count != 4) return false;
+            for (int i = 0; i < state.Order.Count; i++)
+                if (state.Order[i] < Actor.Lucid || state.Order[i] > Actor.Raven) return false;
+            return true;
+        }
+
+        internal static void Paint(Mission game, int index, string[] titles, bool canPractice, bool practiceError)
         {
             ReviewStep step = game.ReviewSteps[index];
             int count = game.ReviewSteps.Count;
-            Color accent = Accent(step.Before.Current);
             Box(0, 0, 1920, 1080, new Color(.01f, .04f, .07f, .76f));
             Slab(new Rect(240, 116, 1440, 848), Night, Rule, 26);
             Box(304, 116, 132, 6, Mint);
@@ -97,7 +104,23 @@ namespace Reorder
                 Box(1440 - (count - i) * 59, 188, 48, 8, i == index ? Mint : Rule);
             Label($"{index + 1}  /  {count}", new Rect(1460, 155, 156, 72), 36, Mint, Right);
             Box(304, 249, 1312, 2, Rule);
-            Label(Name(step.Before.Current), new Rect(304, 270, 187, 72), 36, accent);
+            if (step.Move >= Move.Delay && step.Move <= Move.Suppress &&
+                step.Before.Current >= Actor.Lucid && step.Before.Current <= Actor.Raven &&
+                HasOrder(step.Before) && HasOrder(step.After))
+                PaintStep(game, step, titles[(int)step.Move], practiceError);
+            else
+                Label("이 명령의 기록을 표시할 수 없습니다.", new Rect(304, 350, 1312, 300), 31, Danger, Center);
+
+            Box(304, 791, 1312, 2, Rule);
+            Action(Previous, "←   이전", index > 0);
+            Action(Next, "다음   →", index + 1 < count);
+            if (canPractice) Action(Practice, "여기서 연습  [ P ]", true);
+            Action(Close, "결과로 돌아가기    [ Esc ]", true);
+        }
+
+        private static void PaintStep(Mission game, ReviewStep step, string move, bool practiceError)
+        {
+            Label(Name(step.Before.Current), new Rect(304, 270, 187, 72), 36, Accent(step.Before.Current));
             Label(move, new Rect(510, 270, 590, 72), 36, Paper);
             Label("명령 전후 행동 순서", new Rect(1116, 270, 500, 72), 24, Muted, Right);
             OrderRow(step.Before, 364, true);
@@ -106,11 +129,6 @@ namespace Reorder
             Box(304, 693, 6, 54, status);
             Label(practiceError ? "이 지점에서 연습을 시작할 수 없습니다." : Explain(game, step),
                 new Rect(334, 678, 1282, 84), 31, practiceError ? Danger : status);
-            Box(304, 791, 1312, 2, Rule);
-            Action(Previous, "←   이전", index > 0);
-            Action(Next, "다음   →", index + 1 < count);
-            if (canPractice) Action(Practice, "여기서 연습  [ P ]", true);
-            Action(Close, "결과로 돌아가기    [ Esc ]", true);
         }
 
         static void OrderRow(ReviewState state, int y, bool before)
