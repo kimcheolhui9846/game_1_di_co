@@ -42,7 +42,7 @@ namespace Reorder
         internal bool NeedsAbandonConfirmation => CanReturn && Challenge.Active && !Challenge.Finished
             && (RecordSlot(Game) != 0 || Challenge.Losses != 0 || Game.History.Count != 0);
         internal bool CanAdvance => screen == Screen.Gameplay && Game.CanAdvanceOperation
-            && (!Challenge.Active || (!Game.FifthOperation && Challenge.HasRecorded(Game.Revision)));
+            && (!Challenge.Active || (!Challenge.Finished && Challenge.HasRecorded(Game.Revision)));
         internal bool CanRetry => screen == Screen.Gameplay && Game.Result != Outcome.Active
             && (!Challenge.Active || (Challenge.HasRecorded(Game.Revision)
                 && (Game.Result == Outcome.Loss || Challenge.Finished)));
@@ -104,13 +104,13 @@ namespace Reorder
             return true;
         }
 
-        internal bool StartChallenge()
+        internal bool StartChallenge(ChallengeCourse course = ChallengeCourse.Classic)
         {
             if (!AtSelector)
                 return false;
 
             Game.Restart();
-            Challenge.Reset(true);
+            Challenge.Reset(true, course);
             screen = Screen.Gameplay;
             return true;
         }
@@ -125,9 +125,9 @@ namespace Reorder
 
             if (Challenge.Finished)
             {
-                if (!Game.SwitchFifthOperation())
+                if (!ToggleOperation(MenuIndex(Game)))
                     return false;
-                Challenge.Reset(true);
+                Challenge.Reset(true, Challenge.Course);
             }
             else
             {

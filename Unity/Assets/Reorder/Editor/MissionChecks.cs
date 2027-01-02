@@ -831,10 +831,52 @@ namespace Reorder.Editor
             Play(pass, one); Click(view, 150, 46); Click(view, 724, 635);
             yield return null;
             Check(view.AtSelector && view.ChallengeRecord == 1, "abandon keeps best");
+            Key(KeyCode.X); Key(KeyCode.C); Key(KeyCode.M);
+            yield return null;
+            Check(view.AtSelector && view.ChallengeRecord == 1, "leave untouched extended run");
+            Send(KeyCode.X, EventType.KeyDown); Send(KeyCode.X, EventType.KeyDown);
+            Send(KeyCode.X, EventType.KeyUp); Key(KeyCode.C); Play(one); Key(KeyCode.M);
+            yield return null;
+            Check(view.InChallenge && view.ChallengeLength == 6 && !view.ConfirmingExit &&
+                game.History.Count == 1, "X starts once, C and menu blocked during play");
+            Play(one, one); Key(KeyCode.F); Play(one, two, two, two, one, one);
+            Key(KeyCode.F); Play(two, two, one, one, two, one); Key(KeyCode.F);
+            Play(pass, one, two, two, one); Key(KeyCode.F); Play(one, one, two, two, one);
+            Key(KeyCode.R); Key(KeyCode.M); Key(KeyCode.F); Key(KeyCode.X);
+            yield return null;
+            Check(view.ConfirmingExit && game.FifthOperation && game.Result == Outcome.Win &&
+                !view.ExtendedRecord.HasValue && view.ChallengeRecord == 1, "no record or advance in exit dialog at 5/6");
+            Key(KeyCode.Escape); Click(view, 1530, 950); Click(view, 1530, 950, 2);
+            yield return null;
+            Check(game.SixthOperation && game.Result == Outcome.Active && game.History.Count == 0,
+                "advance to sixth once");
+            Play(two, two, two, pass, one, two); Key(KeyCode.V); Key(KeyCode.P); Key(KeyCode.X);
+            yield return null;
+            Check(view.ReviewPosition == 1 && !view.Practicing && view.ChallengeLosses == 1 &&
+                !view.ExtendedRecord.HasValue, "sixth loss supports review only");
+            Key(KeyCode.Escape); Key(KeyCode.R); Play(two, two, two, pass, one, two);
+            Key(KeyCode.R); Play(two, two, two, pass, one, one); Key(KeyCode.F);
+            yield return null;
+            Check(game.SixthOperation && game.Result == Outcome.Win && view.ExtendedRecord == 2 &&
+                view.ChallengeRecord == 1 && view.BestGrade(6) == "None", "extended best isolated");
+            CheckBreakdown(0, 0, 0, 0, 0, 2);
+            Key(KeyCode.R);
+            yield return null;
+            Check(view.InChallenge && view.ChallengeLength == 6 && !game.SixthOperation &&
+                game.History.Count == 0 && view.ChallengeLosses == 0, "restart extended at 1/6");
+            CheckBreakdown(0, 0, 0, 0, 0, 0);
+            Key(KeyCode.M); Click(view, 1299, 199);
+            yield return null;
+            Check(view.InChallenge && view.ChallengeLength == 6, "extended button");
+            Key(KeyCode.M); Key(KeyCode.C);
+            yield return null;
+            Check(view.ChallengeLength == 5 && view.ExtendedRecord == 2 && view.ChallengeRecord == 1,
+                "classic still uses five operations and its own best");
+            Key(KeyCode.M);
             Key(one); Key(KeyCode.Return); Play(one, one, one);
             yield return null;
             Check(view.LastGrade == "A" && view.LastRetries == 1, "ordinary pending loss retained");
-            Debug.Log("PASS REORDER challenge: run, records, retries, overlays, input and ordinary isolation.");
+            Debug.Log("PASS REORDER challenge: classic and extended courses, separate records, retries, overlays and input.");
         }
 
         static IEnumerator ExerciseSixth(MissionView view)

@@ -31,9 +31,11 @@ namespace Reorder
         OperationProgress progress;
         OperationRatings ratings;
         ChallengeBest challengeBest;
+        ChallengeBest extendedBest;
+        ChallengeBest CurrentBest => menu.Challenge.Course == ChallengeCourse.Extended ? extendedBest : challengeBest;
         bool confirmingExit;
         bool Challenging => menu.Challenge.Active;
-        string ChallengeStatus => $"연속 {OperationMenu.RecordSlot(Game) + 1}/5  ·  실패 {ChallengePanel.Count(menu.Challenge.Losses)}회";
+        string ChallengeStatus => $"연속 {OperationMenu.RecordSlot(Game) + 1}/{menu.Challenge.Length}  ·  실패 {ChallengePanel.Count(menu.Challenge.Losses)}회";
         public Mission Game => menu.Game;
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
@@ -110,6 +112,8 @@ namespace Reorder
         public int ChallengeLosses => menu.Challenge.Losses;
         public int ChallengeLossesAt(int slot) => menu.Challenge.LossesAt(slot);
         public int? ChallengeRecord => challengeBest.Losses;
+        public int? ExtendedRecord => extendedBest.Losses;
+        public int ChallengeLength => menu.Challenge.Length;
         public bool SettingsOpen => settings.IsOpen;
         public bool Practicing => practice != null;
         public Outcome PracticeResult => practice?.State.Result ?? Outcome.Active;
@@ -126,6 +130,7 @@ namespace Reorder
             progress = new OperationProgress(_ => 0, _ => true);
             ratings = new OperationRatings(_ => 0, (key, grade) => true);
             challengeBest = new ChallengeBest(_ => 0, (key, value) => true);
+            extendedBest = new ChallengeBest(_ => 0, (key, value) => true, ChallengeCourse.Extended);
             settings = new GameSettings(() => null, _ => true);
             sounds.Configure(settings.Volume, settings.Muted);
             lostFocus = false;
@@ -207,7 +212,7 @@ namespace Reorder
             if (Game.Result == Outcome.Active) return;
             if (Challenging)
             {
-                if (menu.RecordChallengeResult()) challengeBest.Record(menu.Challenge.Losses);
+                if (menu.RecordChallengeResult()) CurrentBest.Record(menu.Challenge.Losses);
             }
             else
             {
@@ -231,6 +236,7 @@ namespace Reorder
                 progress = new OperationProgress(ReadProgress, key => SaveProgress(key, 1));
                 ratings = new OperationRatings(ReadProgress, SaveProgress);
                 challengeBest = new ChallengeBest(ReadProgress, SaveProgress);
+                extendedBest = new ChallengeBest(ReadProgress, SaveProgress, ChallengeCourse.Extended);
             }
             ignoreClosingClicks = true;
             // Release any mouse press on the previous screen. Keep keyboard holds until key-up.
@@ -382,7 +388,7 @@ namespace Reorder
             int index = (int)key - (int)KeyCode.Alpha1;
             bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
-            if (!Paused && key != KeyCode.C && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
+            if (!Paused && key != KeyCode.C && key != KeyCode.X && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
             e.Use();
             if (lostFocus || !held.Add(key)) return;
@@ -415,6 +421,7 @@ namespace Reorder
             else if (AtSelector)
             {
                 if (key == KeyCode.C) ChangeScreen(menu.StartChallenge());
+                else if (key == KeyCode.X) ChangeScreen(menu.StartChallenge(ChallengeCourse.Extended));
                 else if (number) menu.Select(index);
                 else if (key == KeyCode.UpArrow) menu.Step(-1);
                 else if (key == KeyCode.DownArrow) menu.Step(1);
@@ -500,6 +507,7 @@ namespace Reorder
                     return;
                 }
                 if (Button(ChallengePanel.Start, "연속 도전")) { ChangeScreen(menu.StartChallenge()); return; }
+                if (Button(ChallengePanel.ExtendedStart, "연속 도전 01~06")) { ChangeScreen(menu.StartChallenge(ChallengeCourse.Extended)); return; }
                 if (Button(TitleScreen.BackBox, "뒤로")) { ChangeScreen(menu.Back()); return; }
                 for (int i = 0; i < TitleScreen.Names.Length; ++i)
                 {
@@ -585,7 +593,7 @@ namespace Reorder
             GUI.color = previous;
             if (AtStart || AtSelector) title.Paint(AtStart, TitleSelection, progress, ratings);
             else PaintBattle();
-            if (AtSelector) ChallengePanel.Selector(challengeBest.Losses);
+            if (AtSelector) ChallengePanel.Selector(challengeBest.Losses, extendedBest.Losses);
             SettingsPanel.PaintButton(SettingsButton);
             if (practice != null) PracticePanel.Paint(practice, Game, Titles, PracticeFeedback());
             else if (Reviewing) ReviewPanel.Paint(Game, reviewIndex, Titles, CanPractice, practiceError);
@@ -1064,7 +1072,7 @@ namespace Reorder
             }
             if (finished)
             {
-                ChallengePanel.Summary(menu.Challenge, challengeBest.Losses);
+                ChallengePanel.Summary(menu.Challenge, CurrentBest.Losses);
             }
             else if (!Challenging && win && (Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation || Game.SixthOperation))
             {
