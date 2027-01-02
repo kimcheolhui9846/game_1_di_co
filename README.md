@@ -1,6 +1,24 @@
 # RE:ORDER
 
-RE:ORDER는 Godot 4.5.1 Standard와 GDScript로 만드는 게임입니다. 지금은 첫 작전의 전투 규칙만 화면 없이 실행하고 검증하는 단계입니다. 아트와 메인 장면은 아직 없어서 게임 화면을 열어 플레이할 수는 없습니다.
+RE:ORDER는 행동 순서를 바꿔 생존자를 구조하는 턴제 게임입니다. 개발용 v0.2에서는 임시 전신 실루엣으로 첫 작전의 일반 상황을 플레이할 수 있습니다. 지연 저항과 Windows 배포 빌드는 아직 포함하지 않았습니다.
+
+## 바로 실행하기
+
+Windows에서 Godot 4.5.1 일반판으로 이 폴더의 `project.godot`을 가져옵니다. 가져오기가 끝나면 **F5**로 시작하세요. Unity나 .NET은 필요하지 않습니다. 한글은 Windows의 맑은 고딕을 우선 사용합니다.
+
+상단에서 워든의 폐쇄 예정 위치를 확인하세요. 하단의 명령을 누르면 예상 순서가 표시됩니다. **명령 확정**을 누르기 전까지는 조작권이 줄지 않습니다.
+
+| 동작 | 마우스 | 키보드 |
+|---|---|---|
+| 선택 또는 변경 | 원하는 명령 | 1, 2, 3 |
+| 선택 취소 | 취소 | Esc |
+| 명령 실행 | 명령 확정 | Enter |
+| 결과 확인 후 다시 시작 | 재도전 | R |
+
+처음 플레이하는 분은 여기까지만 읽고 도전해 보세요.
+
+<details>
+<summary>첫 작전 규칙과 해결 방법</summary>
 
 ## 첫 작전 '격리문이 닫히기 전 한 칸'
 
@@ -14,7 +32,7 @@ RE:ORDER는 Godot 4.5.1 Standard와 GDScript로 만드는 게임입니다. 지�
 
 ## 조작
 
-아직 버튼이나 키 입력은 없습니다. 아래 행동을 규칙 코드에서 선택합니다.
+하단 명령은 현재 행동할 수 있는 인물에 따라 바뀝니다.
 
 | 행동하는 인물 | 행동 | 행동 ID | 내용 |
 | --- | --- | --- | --- |
@@ -26,7 +44,11 @@ RE:ORDER는 Godot 4.5.1 Standard와 GDScript로 만드는 게임입니다. 지�
 | 레이븐 | 제압 | `suppress` | 약점 관측 직후에만 선택해 즉시 구조합니다. |
 | 레이븐 | 일반 공격 | `attack` | 작전은 실패로 이어집니다. |
 
-규칙은 `battle/operation.gd`에 있으며 다음 호출을 제공합니다.
+</details>
+
+## 개발 구조
+
+`main.tscn`이 첫 화면입니다. `ui/mission.gd`가 버튼과 타임라인을 그리고 `ui/platform.gd`가 전신과 격리문을 표시합니다. `ui/turn_input.gd`는 명령을 고를 때 차례 번호를 보관합니다. 실제 판정은 `battle/operation.gd`에서 처리합니다.
 
 - `preview(action, expected_revision)`는 행동을 확정하기 전에 결과 순서를 보여 줍니다. 미리보기를 버리면 취소되며 게임 상태는 바뀌지 않습니다.
 - `commit(action, expected_revision)`은 행동을 다시 검사한 뒤 확정합니다. 잘못된 행동이나 이전 상태를 기준으로 한 입력은 거부합니다.
@@ -45,12 +67,28 @@ $LASTEXITCODE
 
 & $Godot --headless --path . --script res://tests/test_operation.gd
 $LASTEXITCODE
+& $Godot --headless --path . --script res://tests/test_turn_input.gd
+$LASTEXITCODE
+& $Godot --headless --path . --script res://tests/test_mission.gd --quit-after 600
+$LASTEXITCODE
+
+# 화면에서 직접 플레이
+& $Godot --path .
 ```
 
 다음 조건을 모두 만족해야 통과(PASS)입니다.
 
-- 두 명령의 종료 코드가 모두 `0`입니다.
-- 테스트가 성공 요약을 명시적으로 출력합니다.
+- 가져오기와 세 가지 검사 명령의 종료 코드가 모두 `0`입니다.
+- 각 테스트가 `PASS`로 시작하는 요약을 출력합니다.
 - 출력에 파싱 오류나 스크립트 오류가 없습니다.
 
-검사가 하나라도 실패하면 테스트는 종료 코드 `1`로 끝납니다.
+Windows 렌더러 검사는 아래 명령으로 실행합니다. 실제 창에서 마우스와 키보드 입력을 주입하며 `.godot/review-1280x720`과 `.godot/review-1920x1080`에 각각 8장의 캡처를 남깁니다. 해상도, 버튼 경계, 글꼴과 입력 경로를 자동으로 확인하고 전신 잘림과 가독성은 캡처로 확인합니다.
+
+```powershell
+& $Godot --path . --windowed --resolution 1280x720 --script res://tests/test_mission.gd --quit-after 600 -- --capture
+& $Godot --path . --windowed --resolution 1920x1080 --script res://tests/test_mission.gd --quit-after 600 -- --capture --1080p
+```
+
+## 임시 아트
+
+`art/platform.jpg`는 Antigravity Nano Banana로 생성한 개발용 승강장 시안 A입니다. 인물은 Claude Code로 제작한 임시 SVG 네 점이며 최종 원화는 별도로 교체합니다. 배경이나 인물이 없어도 대체 도형으로 작전을 진행할 수 있습니다. [아트 교환 안내](docs/art-guide.md)와 [화면 기준](DESIGN.md)에 크기와 배치를 정리했습니다.

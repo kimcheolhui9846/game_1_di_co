@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480" viewBox="0 0 320 480">
+<g stroke-linejoin="round" stroke-linecap="round">
+<!-- back leg and boot -->
+<path d="M137 258 L172 266 L160 318 L151 356 L139 412 L134 444 L108 441 L117 398 L125 350 L127 310 Z" fill="#09131b" stroke="#75f3ce" stroke-width="1.6"/>
+<path d="M108 436 L135 439 L137 455 L151 462 L152 470 L101 470 L102 458 L107 450 Z" fill="#1b2a36" stroke="#75f3ce" stroke-width="1.6"/>
+<path d="M102 464 L151 464 L152 470 L101 470 Z" fill="#09131b"/>
+<!-- front leg and boot -->
+<path d="M148 256 L184 254 L201 306 L207 350 L203 396 L205 443 L179 445 L177 398 L177 356 L164 320 L148 290 Z" fill="#1b2a36" stroke="#75f3ce" stroke-width="1.6"/>
+<path d="M179 438 L206 436 L209 452 L229 459 L232 470 L176 470 L176 454 Z" fill="#09131b" stroke="#75f3ce" stroke-width="1.6"/>
+<path d="M183 332 L205 342 L201 370 L183 362 Z M121 356 L139 362 L132 392 L118 386 Z" fill="#354957"/>
+<path d="M184 447 L207 444 M112 447 L132 449" fill="none" stroke="#354957" stroke-width="3"/>
+<!-- rear arm -->
+<path d="M133 122 L119 148 L112 190 L124 214 L170 208 L172 195 L134 192 L141 160 Z" fill="#09131b" stroke="#75f3ce" stroke-width="1.4"/>
+<!-- jacket -->
+<path d="M137 100 L160 90 L190 101 L199 126 L192 164 L185 206 L189 250 L179 265 L133 266 L127 250 L132 214 L123 170 L124 130 Z" fill="#1b2a36" stroke="#75f3ce" stroke-width="2"/>
+<path d="M140 118 L160 134 L153 196 L134 176 L130 135 Z" fill="#354957"/>
+<path d="M172 130 L191 124 L184 178 L166 214 Z" fill="#09131b"/>
+<path d="M131 246 L187 240 L189 253 L130 260 Z" fill="#09131b" stroke="#354957" stroke-width="2"/>
+<path d="M176 108 L167 148 L164 242" fill="none" stroke="#75f3ce" stroke-width="1.4"/>
+<!-- satchel and cable -->
+<path d="M141 108 L127 218" fill="none" stroke="#354957" stroke-width="6"/>
+<path d="M102 214 L139 208 L146 252 L139 264 L107 266 L100 251 Z" fill="#354957" stroke="#09131b" stroke-width="3"/>
+<path d="M103 219 L137 213 L139 231 L121 240 L104 234 Z" fill="#1b2a36"/>
+<path d="M130 250 C145 292 188 280 194 245 C200 210 224 223 231 190" fill="none" stroke="#09131b" stroke-width="5"/>
+<path d="M130 250 C145 292 188 280 194 245 C200 210 224 223 231 190" fill="none" stroke="#75f3ce" stroke-width="1.3"/>
+<path d="M112 244 L127 242" fill="none" stroke="#75f3ce" stroke-width="3"/>
+<!-- hood and head -->
+<path d="M150 108 L134 97 L135 68 L146 46 L166 36 L188 40 L204 54 L206 66 L193 66 L185 93 L189 105 L172 116 Z" fill="#1b2a36" stroke="#75f3ce" stroke-width="2"/>
+<path d="M165 55 L190 52 L198 61 L196 68 L206 80 L197 82 L198 87 L194 89 L195 94 L188 101 L175 98 L163 83 Z" fill="#354957" stroke="#75f3ce" stroke-width="1.2"/>
+<path d="M162 54 L191 50 L200 62 L183 62 L179 70 L174 64 L169 82 L162 72 Z" fill="#09131b"/>
+<path d="M181 70 L198 69 L197 74 L183 76 Z" fill="#75f3ce"/>
+<path d="M188 90 L194 89 M179 76 L173 80 L174 87" fill="none" stroke="#09131b" stroke-width="1.6"/>
+<path d="M146 92 L175 106 L196 94 L192 120 L171 128 L146 112 Z" fill="#09131b" stroke="#75f3ce" stroke-width="1.4"/>
+<path d="M141 66 L149 50 L163 43 L153 62 L150 88 Z" fill="#354957"/>
+<!-- tablet and forearm -->
+<path d="M222 138 L272 126 L281 174 L231 188 Z" fill="#09131b" stroke="#75f3ce" stroke-width="3"/>
+<path d="M229 144 L267 135 L274 169 L236 179 Z" fill="#75f3ce" fill-opacity="0.85"/>
+<path d="M234 151 L254 146 M236 159 L264 152 M238 169 L249 166 M256 164 L268 161" fill="none" stroke="#09131b" stroke-width="2.5"/>
+<path d="M180 108 L196 118 L204 158 L201 170 L223 165 L227 182 L196 196 L184 188 L178 153 L170 126 Z" fill="#354957" stroke="#75f3ce" stroke-width="1.8"/>
+<path d="M186 160 L200 172 L218 168 L220 180 L198 190 L188 182 Z" fill="#1b2a36"/>
+<path d="M221 166 L233 164 L241 171 L249 172 L248 177 L238 177 L246 182 L243 186 L232 181 L236 187 L231 189 L224 182 Z" fill="#354957" stroke="#75f3ce" stroke-width="1.2"/>
+<!-- near hand tapping -->
+<path d="M168 196 L184 193 L194 188 L209 187 L210 191 L197 194 L207 196 L206 200 L193 200 L187 207 L170 208 Z" fill="#354957" stroke="#75f3ce" stroke-width="1.2"/>
+</g>
+</svg>

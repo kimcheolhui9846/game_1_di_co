@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480" viewBox="0 0 320 480">
+<g stroke-linejoin="round" stroke-linecap="round">
+<!-- rear leg and boot (screen right) -->
+<path d="M186 260 L230 252 L248 312 L237 345 L256 380 L263 440 L220 443 L214 386 L204 350 L210 325 Z" fill="#09131b" stroke="#ff9b45" stroke-width="2"/>
+<path d="M216 376 L250 366 L262 424 L224 434 Z" fill="#354957" stroke="#1b2a36" stroke-width="3"/>
+<path d="M219 431 L263 428 L271 448 L286 455 L290 470 L208 470 L209 450 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="2"/>
+<path d="M208 460 L289 460 L290 470 L208 470 Z" fill="#09131b"/>
+<!-- front leg and boot -->
+<path d="M129 262 L180 270 L168 330 L151 353 L142 388 L133 443 L89 439 L99 379 L120 345 L119 319 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="2"/>
+<path d="M88 432 L135 436 L139 470 L51 470 L55 455 L85 447 Z" fill="#09131b" stroke="#ff9b45" stroke-width="2"/>
+<path d="M117 326 L162 333 L148 358 L120 350 Z" fill="#354957" stroke="#09131b" stroke-width="3"/>
+<!-- pelvis and torso -->
+<path d="M132 222 L225 214 L236 260 L202 286 L181 264 L164 291 L124 268 Z" fill="#354957" stroke="#09131b" stroke-width="4"/>
+<path d="M107 110 L151 90 L208 88 L259 112 L254 164 L228 225 L135 232 L112 180 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="2.5"/>
+<path d="M135 122 L192 137 L182 205 L143 190 Z" fill="#354957"/>
+<path d="M199 137 L248 118 L236 165 L193 201 Z" fill="#09131b"/>
+<path d="M140 219 L224 212 M201 223 L207 273" fill="none" stroke="#ff9b45" stroke-width="2"/>
+<!-- far arm and fist -->
+<path d="M232 112 L268 103 L294 137 L287 171 L272 172 L288 229 L278 281 L245 278 L253 231 L238 178 L230 147 Z" fill="#354957" stroke="#ff9b45" stroke-width="2"/>
+<path d="M228 101 L265 87 L298 117 L300 148 L273 138 L237 143 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="2.5"/>
+<path d="M254 224 L291 229 L282 271 L248 267 Z" fill="#09131b" stroke="#ff9b45" stroke-width="1.5"/>
+<path d="M248 278 L278 280 L283 298 L277 313 L269 312 L270 300 L264 316 L256 315 L259 300 L251 312 L243 306 L243 291 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="1.5"/>
+<!-- collar and angular domed helmet -->
+<path d="M132 94 L153 76 L207 76 L227 94 L204 112 L153 112 Z" fill="#09131b" stroke="#ff9b45" stroke-width="2"/>
+<path d="M135 73 L140 46 L158 28 L183 24 L204 35 L215 56 L213 82 L194 97 L156 99 L141 89 L129 87 Z" fill="#354957" stroke="#ff9b45" stroke-width="2.5"/>
+<path d="M167 29 L184 27 L201 38 L210 57 L208 79 L194 89 L192 55 Z" fill="#1b2a36"/>
+<path d="M135 61 L179 58 L194 63 L189 73 L134 74 Z" fill="#09131b"/>
+<path d="M136 65 L180 63 L187 65 L183 69 L137 70 Z" fill="#ff9b45"/>
+<path d="M132 87 L158 83 L177 89 L170 99 L151 98 Z" fill="#1b2a36" stroke="#09131b" stroke-width="2"/>
+<path d="M144 88 L142 95 M153 87 L151 96 M162 87 L160 97" fill="none" stroke="#ff9b45" stroke-width="1.5"/>
+<!-- shoulder behind shield -->
+<path d="M103 114 L135 98 L165 114 L167 149 L133 145 L104 154 Z" fill="#354957" stroke="#ff9b45" stroke-width="2.5"/>
+<!-- giant riot tower shield -->
+<path d="M37 145 L68 122 L134 130 L157 157 L151 382 L120 424 L52 407 L32 374 Z" fill="#09131b" stroke="#ff9b45" stroke-width="3.5"/>
+<path d="M47 153 L71 134 L129 141 L145 162 L140 375 L116 409 L59 395 L44 369 Z" fill="#1b2a36" stroke="#354957" stroke-width="4"/>
+<path d="M58 163 L128 168 L127 184 L57 179 Z" fill="#09131b" stroke="#ff9b45" stroke-width="1.5"/>
+<path d="M46 241 L143 198 L143 217 L45 261 Z M45 278 L142 235 L141 254 L45 297 Z M45 314 L141 272 L140 291 L44 333 Z" fill="#ff9b45"/>
+<!-- Raven insignia repeated -->
+<path d="M69 345 L95 369 L122 348 L122 364 L95 387 L69 362 Z M96 321 L109 336 L96 351 L83 336 Z" fill="#ffd284" stroke="#09131b" stroke-width="2"/>
+<path d="M54 195 L60 195 M128 397 L133 390 M51 372 L56 379 M134 155 L139 161" fill="none" stroke="#ff9b45" stroke-width="4"/>
+<!-- left gauntlet gripping shield edge -->
+<path d="M165 122 L178 153 L172 190 L158 213 L142 204 L154 181 L153 153 Z" fill="#354957" stroke="#ff9b45" stroke-width="2"/>
+<path d="M162 185 L174 197 L163 229 L147 236 L139 230 L151 222 L136 224 L135 216 L150 213 L137 210 L139 202 L154 201 Z" fill="#1b2a36" stroke="#ff9b45" stroke-width="1.8"/>
+</g>
+</svg>
