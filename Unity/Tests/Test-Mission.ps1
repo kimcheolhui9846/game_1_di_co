@@ -24,6 +24,7 @@ $testExe = Join-Path ([IO.Path]::GetTempPath()) ("reorder-tests-" + [guid]::NewG
 try {
     $sources = @(
         "$project\Assets\Reorder\Mission.cs"
+        "$project\Assets\Reorder\OperationCatalog.cs"
         "$project\Assets\Reorder\OperationMenu.cs"
         "$project\Assets\Reorder\ChallengeRun.cs"
         "$project\Assets\Reorder\PracticeBranch.cs"
@@ -40,6 +41,7 @@ try {
         "$PSScriptRoot\FourthOperationTests.cs"
         "$PSScriptRoot\FifthOperationTests.cs"
         "$PSScriptRoot\SixthOperationTests.cs"
+        "$PSScriptRoot\OperationCatalogTests.cs"
         "$PSScriptRoot\MenuTests.cs"
         "$PSScriptRoot\GuideTests.cs"
         "$PSScriptRoot\ProgressTests.cs"

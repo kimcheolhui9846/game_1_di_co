@@ -22,6 +22,9 @@ namespace Reorder
         static readonly Rect MenuBox = new Rect(62, 15, 266, 65);
         static readonly Rect OperationBox = new Rect(948, 15, 235, 65);
         static readonly Rect ModeBox = new Rect(1206, 15, 318, 65);
+        static readonly string FirstOperationToggle = OperationCatalog.At(OperationCatalog.NormalIndex).Name + "   [ N ]";
+        static readonly string SecondOperationToggle = OperationCatalog.At(OperationCatalog.SecondOperationIndex).Tag + "   [ N ]";
+        static readonly string TrainingToggle = OperationCatalog.At(OperationCatalog.TrainingIndex).Name + "   [ T ]";
         static readonly Rect GuideBox = new Rect(1620, 818, 236, 56);
         static readonly string[] GuideSteps = { "", "1 / 3   순서", "2 / 3   관측", "3 / 3   제압" };
         const TextAnchor Center = TextAnchor.MiddleCenter, Right = TextAnchor.MiddleRight;
@@ -35,7 +38,7 @@ namespace Reorder
         ChallengeBest CurrentBest => menu.Challenge.Course == ChallengeCourse.Extended ? extendedBest : challengeBest;
         bool confirmingExit;
         bool Challenging => menu.Challenge.Active;
-        string ChallengeStatus => $"연속 {OperationMenu.RecordSlot(Game) + 1}/{menu.Challenge.Length}  ·  실패 {ChallengePanel.Count(menu.Challenge.Losses)}회";
+        string ChallengeStatus => $"연속 {OperationCatalog.ForMission(Game).Number}/{menu.Challenge.Length}  ·  실패 {ChallengePanel.Count(menu.Challenge.Losses)}회";
         public Mission Game => menu.Game;
         public bool AtStart => menu.AtStart;
         public bool AtSelector => menu.AtSelector;
@@ -387,7 +390,7 @@ namespace Reorder
             if (e.type != EventType.KeyDown || e.alt || e.control || e.command || e.shift) return;
             KeyCode key = e.keyCode;
             int index = (int)key - (int)KeyCode.Alpha1;
-            bool number = index >= 0 && index < (AtSelector ? TitleScreen.Names.Length : 3);
+            bool number = index >= 0 && index < (AtSelector ? OperationCatalog.RowCount : 3);
             bool enter = key == KeyCode.Return || key == KeyCode.KeypadEnter;
             if (!Paused && key != KeyCode.C && key != KeyCode.X && key != KeyCode.V && key != KeyCode.S && !number && !enter && key != KeyCode.UpArrow && key != KeyCode.DownArrow && key != KeyCode.M && key != KeyCode.H &&
                 key != KeyCode.Escape && key != KeyCode.R && key != KeyCode.T && key != KeyCode.N && key != KeyCode.F) return;
@@ -510,9 +513,9 @@ namespace Reorder
                 if (Button(ChallengePanel.Start, "연속 도전")) { ChangeScreen(menu.StartChallenge()); return; }
                 if (Button(ChallengePanel.ExtendedStart, "연속 도전 01~06")) { ChangeScreen(menu.StartChallenge(ChallengeCourse.Extended)); return; }
                 if (Button(TitleScreen.BackBox, "뒤로")) { ChangeScreen(menu.Back()); return; }
-                for (int i = 0; i < TitleScreen.Names.Length; ++i)
+                for (int i = 0; i < OperationCatalog.RowCount; ++i)
                 {
-                    if (!Button(TitleScreen.Row(i), TitleScreen.Names[i])) continue;
+                    if (!Button(TitleScreen.Row(i), OperationCatalog.At(i).Name)) continue;
                     menu.Select(i);
                     ChangeScreen(menu.Launch());
                     return;
@@ -630,12 +633,13 @@ namespace Reorder
                 Label("RE:ORDER", new Rect(126, 15, 222, 66), 41, Paper);
             }
             Box(357, 28, 2, 41, Rule);
-            Label(Game.Training ? "적응 훈련" : OperationCode,
+            var operation = OperationCatalog.ForMission(Game);
+            Label(Game.Training ? operation.Name : "OP. " + operation.NumberText,
                 new Rect(386, 20, 136, 56), 26, Mint);
             if (Game.SecondOperation || Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation || Game.SixthOperation)
             {
                 bool first = FirstRoundLength == 0;
-                Label(ReviewPanel.Operation(Game),
+                Label(operation.Name,
                     new Rect(530, 15, 186, 65), 31, Paper);
                 Color phase = first ? Danger : Mint;
                 var round = new Rect(709, 23, 156, 49);
@@ -644,7 +648,7 @@ namespace Reorder
                 Label(PhaseText(), ModeBox, 25, Paper, Center);
             }
             else if (Challenging)
-                Label("첫 작전", new Rect(530, 15, 315, 65), 31, Paper);
+                Label(operation.Name, new Rect(530, 15, 315, 65), 31, Paper);
             else if (menu.CanSwitchOperation)
                 Label("폐쇄 전에 생존자를 구조하세요", new Rect(530, 15, 392, 65), 25, Paper);
             else
@@ -654,14 +658,14 @@ namespace Reorder
             else if (menu.CanSwitchOperation)
             {
                 Slab(OperationBox, Hover(OperationBox) ? Highlight : Panel, Mint);
-                Label(Game.SecondOperation ? "첫 작전   [ N ]" : "작전 02   [ N ]", OperationBox, 25, Mint, Center);
+                Label(Game.SecondOperation ? FirstOperationToggle : SecondOperationToggle, OperationBox, 25, Mint, Center);
             }
             else if (Game.SecondOperation)
                 Label("종료 후 전환", OperationBox, 22, Muted, Center);
             if (menu.CanSwitchMode)
             {
                 Slab(ModeBox, Hover(ModeBox) ? Highlight : Panel, Hover(ModeBox) ? Mint : Rule);
-                Label(Game.Training ? "일반 복귀   [ T ]" : "적응 훈련   [ T ]", ModeBox, 26, Mint, Center);
+                Label(Game.Training ? "일반 복귀   [ T ]" : TrainingToggle, ModeBox, 26, Mint, Center);
             }
             else if (Game.Training)
                 Label("작전 종료 후 모드 전환", ModeBox, 22, Muted, Center);
@@ -711,7 +715,6 @@ namespace Reorder
             }
         }
 
-        string OperationCode => $"OP. {OperationMenu.RecordSlot(Game) + 1:00}";
         int FirstRoundLength => Game.FourthFinalRound ? 2
             : Game.SixthFinalRound || Game.FifthFinalRound || Game.ThirdFinalRound || (Game.SecondOperation && !Game.ShieldUp) ? 3 : 0;
         bool SilentOpening => Game.FourthOperation && !Game.FourthFinalRound && Game.Result == Outcome.Active;
@@ -1083,9 +1086,10 @@ namespace Reorder
                 int spacing = Game.SixthOperation ? 120 : 142;
                 for (int i = 0; i <= last; i++)
                 {
-                    int slot = OperationMenu.RecordSlot(i);
+                    var operation = OperationCatalog.At(i);
+                    int slot = operation.RecordSlot;
                     if (slot < 0) continue;
-                    Label($"{slot + 1:00}  {BestMark(i)}", new Rect(640 + slot * spacing, 883, spacing - 4, 48), 24, Mint);
+                    Label($"{operation.NumberText}  {BestMark(i)}", new Rect(640 + slot * spacing, 883, spacing - 4, 48), 24, Mint);
                 }
             }
             else Label(why, new Rect(453, 859, 925, 84), 31, Paper);
@@ -1098,7 +1102,7 @@ namespace Reorder
             if (menu.CanAdvance)
             {
                 Slab(NextButton, Hover(NextButton) ? Paper : Mint, Mint);
-                Label($"다음 작전 {OperationMenu.RecordSlot(Game) + 2:00}    [ F ]",
+                Label($"다음 작전 {OperationCatalog.ForMission(Game).Number + 1:00}    [ F ]",
                     NextButton, 30, Night, Center);
             }
             if (!menu.CanRetry) return;

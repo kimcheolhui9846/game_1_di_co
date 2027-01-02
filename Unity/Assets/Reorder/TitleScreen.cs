@@ -9,20 +9,11 @@ namespace Reorder
         internal static readonly Rect StartBox = new Rect(128, 606, 435, 112);
         internal static readonly Rect BackBox = new Rect(128, 906, 192, 76);
         internal static Rect Row(int i) => new Rect(128, 249 + 93 * i, 715, 85);
-        internal static readonly string[] Names = { "첫 작전", "이중 봉쇄", "적응 훈련", "역순 침투", "무음 잠입", "잔상 추적", "과부하" };
-        static readonly string[] CompletedNames = { Names[0] + " · 완료", Names[1] + " · 완료", Names[2], Names[3] + " · 완료", Names[4] + " · 완료", Names[5] + " · 완료", Names[6] + " · 완료" };
-        internal static string DisplayName(int index, OperationProgress progress, Grade best) =>
-            progress.IsComplete(index) || best != Grade.None ? CompletedNames[index] : Names[index];
-        static readonly string[] RowTags = { "작전 01", "작전 02", "훈련", "작전 03", "작전 04", "작전 05", "작전 06" };
-        static readonly string[] Goals = {
-            "차례를 바꿔 생존자를 구하세요.",
-            "방어막을 깨고 워든을 제압하세요.",
-            "반복한 명령을 막는 워든을 상대하세요.",
-            "레이븐의 선제공격으로 약점을 찾으세요.",
-            "들키지 않고 워든의 통신을 포착하세요.",
-            "가짜 표적을 걷어 내고 워든을 제압하세요.",
-            "워든을 과부하시켜 구조하세요."
-        };
+        internal static string DisplayName(int index, OperationProgress progress, Grade best)
+        {
+            var operation = OperationCatalog.At(index);
+            return progress.IsComplete(index) || best != Grade.None ? operation.CompletedName : operation.Name;
+        }
         private readonly Artwork artwork;
         readonly Texture2D shade = new Texture2D(256, 1, TextureFormat.RGBA32, false) {
             wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
@@ -63,7 +54,7 @@ namespace Reorder
 
             Wordmark(128, 71, .50f);
             Label("작전 선택", new Rect(128, 166, 206, 69), 39, Paper);
-            for (int i = 0; i < Names.Length; ++i)
+            for (int i = 0; i < OperationCatalog.RowCount; ++i)
             {
                 Grade best = ratings.Best(i);
                 Choice(i, i == selected, DisplayName(i, progress, best), best);
@@ -109,8 +100,9 @@ namespace Reorder
                 Slab(badge, Night, selected ? Night : Mint, 8);
                 Label("최고 " + best, badge, 22, Mint, TextAnchor.MiddleCenter);
             }
-            Label(RowTags[index], new Rect(r.x + 546, r.y + 2, 97, 44), 22, accent, TextAnchor.MiddleRight);
-            Label(Goals[index], new Rect(r.x + 145, r.y + 46, 494, 36), 23, selected ? SelectedText : Muted);
+            var operation = OperationCatalog.At(index);
+            Label(operation.Tag, new Rect(r.x + 546, r.y + 2, 97, 44), 22, accent, TextAnchor.MiddleRight);
+            Label(operation.Goal, new Rect(r.x + 145, r.y + 46, 494, 36), 23, selected ? SelectedText : Muted);
             Chevron(r.xMax - 53, r.center.y, accent);
         }
 

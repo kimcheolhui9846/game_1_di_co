@@ -28,7 +28,7 @@ namespace Reorder
             Slab(new Rect(240, 116, 1440, 848), Panel, Rule, 20);
 
             Label("연습 · 기록 미반영", new Rect(304, 150, 600, 50), 37, Mint, TextAnchor.MiddleLeft);
-            Label(ReviewPanel.Operation(original), new Rect(304, 201, 600, 34), 26, Paper, TextAnchor.MiddleLeft);
+            Label(OperationCatalog.ForMission(original).Name, new Rect(304, 201, 600, 34), 26, Paper, TextAnchor.MiddleLeft);
             int originalIndex = (int)branch.OriginalMove;
             string originalTitle = originalIndex > 0 && originalIndex < titles.Length ? titles[originalIndex] : "확인 불가";
             Label((branch.Index + 1) + "번째 명령부터   ·   원래 선택  " + originalTitle,
