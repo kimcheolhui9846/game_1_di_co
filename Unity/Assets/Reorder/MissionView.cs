@@ -108,6 +108,7 @@ namespace Reorder
         public bool InChallenge => Challenging;
         public bool ConfirmingExit => confirmingExit;
         public int ChallengeLosses => menu.Challenge.Losses;
+        public int ChallengeLossesAt(int slot) => menu.Challenge.LossesAt(slot);
         public int? ChallengeRecord => challengeBest.Losses;
         public bool SettingsOpen => settings.IsOpen;
         public bool Practicing => practice != null;
@@ -1061,9 +1062,7 @@ namespace Reorder
             }
             if (finished)
             {
-                Label("다섯 작전에서 생존자를 모두 구조했습니다.", new Rect(453, 822, 925, 62), 31, Paper);
-                Label("연속 도전   ·   " + ChallengePanel.Best(challengeBest.Losses),
-                    new Rect(453, 883, 925, 48), 26, Mint);
+                ChallengePanel.Summary(menu.Challenge, challengeBest.Losses);
             }
             else if (!Challenging && win && (Game.ThirdOperation || Game.FourthOperation || Game.FifthOperation || Game.SixthOperation))
             {
@@ -1082,8 +1081,8 @@ namespace Reorder
             if (firstRound == null) Label(record, new Rect(453, 951, 925, 54), 24, Muted);
             else
             {
-                Label("01     " + firstRound, new Rect(453, 943, 925, 41), 23, Muted);
-                Label("02     " + record, new Rect(453, 987, 925, 41), 23, Paper);
+                Label((finished ? "1라운드     " : "01     ") + firstRound, new Rect(453, 943, 925, 41), 23, Muted);
+                Label((finished ? "2라운드     " : "02     ") + record, new Rect(453, 987, 925, 41), 23, Paper);
             }
             if (menu.CanAdvance)
             {

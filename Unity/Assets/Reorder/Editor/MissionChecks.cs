@@ -734,6 +734,11 @@ namespace Reorder.Editor
             {
                 foreach (var key in moves) { Key(key); Key(KeyCode.Return); }
             }
+            void CheckBreakdown(params int[] counts)
+            {
+                for (int i = 0; i < counts.Length; i++)
+                    Check(view.ChallengeLossesAt(i) == counts[i], $"challenge retry count for OP{i + 1:00}");
+            }
             yield return null;
             Key(KeyCode.Return); Key(KeyCode.Return); Play(pass, one); Key(KeyCode.M);
             Key(KeyCode.C); Key(KeyCode.M);
@@ -760,10 +765,12 @@ namespace Reorder.Editor
             Key(KeyCode.R); Key(two); Key(KeyCode.M); Key(KeyCode.Escape);
             yield return null;
             Check(game.Selected == Move.Bypass && view.ChallengeLosses == 1, "retry preview restored");
+            CheckBreakdown(1, 0, 0, 0, 0);
             Key(KeyCode.M); Send(KeyCode.Return, EventType.KeyDown); Send(KeyCode.Return, EventType.KeyDown);
             Send(KeyCode.Return, EventType.KeyUp);
             yield return null;
             Check(view.AtSelector && !view.InChallenge, "held enter cannot launch a mission");
+            CheckBreakdown(0, 0, 0, 0, 0);
             Key(KeyCode.C); Key(KeyCode.N); Key(KeyCode.T); Play(one); Key(KeyCode.M); Play(one, one);
             Key(KeyCode.R); Key(KeyCode.M);
             yield return null;
@@ -788,10 +795,21 @@ namespace Reorder.Editor
             yield return null;
             Check(game.FifthOperation && game.Result == Outcome.Win && view.ChallengeRecord == 1,
                 "first complete run saved");
+            CheckBreakdown(0, 0, 0, 0, 1);
+            Key(KeyCode.V);
+            yield return null;
+            Check(view.ReviewPosition == 1, "review final operation");
+            Key(KeyCode.Escape); Key(KeyCode.S);
+            yield return null;
+            Check(view.SettingsOpen, "settings after completion");
+            Key(KeyCode.Escape);
+            yield return null;
+            CheckBreakdown(0, 0, 0, 0, 1);
             for (int i = 0; i < 7; i++) Check(view.BestGrade(i) == "None", "separate grades");
             Key(KeyCode.R);
             yield return null;
             Check(view.InChallenge && !game.FifthOperation && view.ChallengeLosses == 0, "restart run");
+            CheckBreakdown(0, 0, 0, 0, 0);
             Play(pass, one); Click(view, 150, 46); Click(view, 724, 635);
             yield return null;
             Check(view.AtSelector && view.ChallengeRecord == 1, "abandon keeps best");
