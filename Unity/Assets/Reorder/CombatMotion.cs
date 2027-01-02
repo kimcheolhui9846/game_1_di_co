@@ -24,6 +24,7 @@ namespace Reorder
     {
         private const float Duration = 0.72f;
         private const float Contact = 0.46f;
+        internal const float ContactSeconds = Duration * Contact;
 
         private Actor source;
         private Move action;

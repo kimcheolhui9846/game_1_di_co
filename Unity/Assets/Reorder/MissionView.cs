@@ -23,6 +23,7 @@ namespace Reorder
         readonly CombatMotion motion = new CombatMotion();
         public CombatFrame MotionFrame => motion.Sample(Game.Revision, Time.unscaledTime);
         Station station;
+        CombatAudio sounds;
         float endTime;
         string record;
         bool delayRejected;
@@ -31,11 +32,20 @@ namespace Reorder
         {
             Init();
             station = new Station();
+            sounds = new CombatAudio(gameObject);
             useGUILayout = false;
         }
 
+        void OnEnable() => sounds.Enable();
+        void Update() => sounds.Update(Game.Revision, Time.unscaledTime);
+        void OnDisable() => sounds.Disable();
         void OnDestroy() => Release();
-        void OnApplicationFocus(bool focused) { if (!focused) held.Clear(); }
+        void OnApplicationFocus(bool focused)
+        {
+            if (focused) return;
+            held.Clear();
+            sounds.Clear();
+        }
         public Vector2 ScreenPoint(float x, float y) => Point(x, y);
 
         void Pick(Move move)
@@ -45,13 +55,25 @@ namespace Reorder
 
         void SwitchMode()
         {
-            if (Game.SwitchMode()) delayRejected = false;
+            if (!Game.SwitchMode()) return;
+            sounds.Clear();
+            delayRejected = false;
+        }
+
+        void Retry()
+        {
+            sounds.Clear();
+            Game.Restart();
         }
 
         void Confirm()
         {
-            if (!motion.Confirm(Game, Time.unscaledTime) || Game.Result == Outcome.Active) return;
-            endTime = Time.unscaledTime;
+            Move move = Game.Selected;
+            float now = Time.unscaledTime;
+            if (!motion.Confirm(Game, now)) return;
+            sounds.Confirm(move, Game, now);
+            if (Game.Result == Outcome.Active) return;
+            endTime = now;
             record = string.Join("   >   ", Game.History.Select(m => Titles[(int)m]));
         }
 
@@ -69,7 +91,7 @@ namespace Reorder
             if (key == KeyCode.T) SwitchMode();
             else if (Game.Result != Outcome.Active)
             {
-                if (key == KeyCode.R) Game.Restart();
+                if (key == KeyCode.R) Retry();
             }
             else if (number && index < Game.Choices.Count) Pick(Game.Choices[index]);
             else if (key == KeyCode.Escape) { Game.Cancel(); delayRejected = false; }
@@ -105,7 +127,7 @@ namespace Reorder
             if (Game.Result != Outcome.Active)
             {
                 if (e.type == EventType.MouseDown && e.clickCount > 1) e.Use();
-                if (Button(RetryBox, "재도전")) Game.Restart();
+                if (Button(RetryBox, "재도전")) Retry();
                 return;
             }
             for (int i = 0; i < Game.Choices.Count; ++i)

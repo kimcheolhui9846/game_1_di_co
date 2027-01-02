@@ -25,6 +25,7 @@ try {
     $sources = @(
         "$project\Assets\Reorder\Mission.cs"
         "$project\Assets\Reorder\CombatMotion.cs"
+        "$project\Assets\Reorder\CombatCues.cs"
         "$PSScriptRoot\MissionTests.cs"
     )
     & $mono $compiler /nologo /warnaserror+ "/out:$testExe" @sources

@@ -35,6 +35,8 @@ namespace Reorder.Editor
         {
             yield return null;
             var m = view.Game;
+            var source = view.GetComponent<AudioSource>();
+            bool HasSound(string name) => source.clip != null && source.clip.name == name;
             void Check(bool ok, string step)
             {
                 if (!ok) throw new InvalidOperationException("REORDER check failed: " + step);
@@ -51,6 +53,10 @@ namespace Reorder.Editor
                     mousePosition = view.ScreenPoint(x, y)
                 });
             }
+            Check(source != null && source.clip == null && !source.loop && !source.playOnAwake &&
+                source.spatialBlend == 0, "silent 2D audio source");
+            Check(UnityEngine.Object.FindObjectsByType<AudioListener>()
+                .Count(listener => listener.isActiveAndEnabled) == 1, "one active listener");
             Check(m.Current == Actor.Lucid && m.Charge == 1, "initial state");
             Key(KeyCode.Return);
             yield return null;
@@ -68,6 +74,7 @@ namespace Reorder.Editor
             Key(KeyCode.Escape);
             yield return null;
             Check(m.Selected == Move.None && m.DisplayOrder[2] == Actor.Warden && !view.MotionFrame.Active, "cancel");
+            Check(source.clip == null, "preview and cancel are silent");
             Key(KeyCode.Alpha2);
             yield return null;
             Check(m.Target == Actor.Raven, "bypass");
@@ -76,6 +83,7 @@ namespace Reorder.Editor
             Pointer(EventType.MouseUp, 1690, 945);
             yield return null;
             Check(m.Current == Actor.Aria && m.Charge == 0, "mouse confirm");
+            Check(HasSound("confirm"), "command acknowledgement");
             Check(view.MotionFrame.Active && view.MotionFrame.Action == Move.Bypass, "confirmed bypass cue");
             Key(KeyCode.Return);
             yield return null;
@@ -89,8 +97,13 @@ namespace Reorder.Editor
             Check(m.Result == Outcome.Win, "rescue");
             Check(view.MotionFrame.Action == Move.Suppress && view.MotionFrame.Source == Actor.Raven,
                 "Raven strikes while the result is already interactive");
+            for (int i = 0; i < 6 && !HasSound("cut"); ++i) yield return null;
+            Check(HasSound("cut"), "suppression impact");
+            for (int i = 0; i < 6 && !HasSound("rescue"); ++i) yield return null;
+            Check(HasSound("rescue"), "rescue release");
             Key(KeyCode.R);
             yield return null;
+            Check(source.clip == null && !source.isPlaying, "keyboard retry cuts the tail");
             Check(m.Current == Actor.Lucid && m.History.Count == 0 && m.Charge == 1 && !view.MotionFrame.Active, "restart");
             Key(KeyCode.Alpha1); Key(KeyCode.Return);
             yield return null;
@@ -103,11 +116,16 @@ namespace Reorder.Editor
             yield return null;
             Check(m.Result == Outcome.Loss && m.History.Last() == Move.Close, "auto close");
             Check(view.MotionFrame.Action == Move.Attack && view.MotionFrame.Source == Actor.Raven, "blocked sword");
+            for (int i = 0; i < 6 && !HasSound("block"); ++i) yield return null;
+            Check(HasSound("block"), "shield impact");
+            for (int i = 0; i < 6 && !HasSound("lock"); ++i) yield return null;
+            Check(HasSound("lock"), "closure after impact");
             Pointer(EventType.MouseDown, 1610, 960);
             yield return null;
             Pointer(EventType.MouseUp, 1610, 960);
             yield return null;
             Check(m.Current == Actor.Lucid && m.Charge == 1, "mouse retry");
+            Check(source.clip == null && !source.isPlaying, "mouse retry silences result");
 
             Pointer(EventType.MouseDown, 1330, 48);
             yield return null;
@@ -133,6 +151,7 @@ namespace Reorder.Editor
             yield return null;
             Check(m.Selected == Move.None && m.History.Count == 0 && m.Charge == 1,
                 "Locked Delay keyboard rejected");
+            Check(source.clip == null, "resisted command is silent");
 
             Key(KeyCode.Alpha2); Key(KeyCode.Return);
             yield return null;
@@ -184,6 +203,7 @@ namespace Reorder.Editor
             EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = KeyCode.T });
             yield return null;
             Check(!view.MotionFrame.Active, "mode switch clears motion");
+            Check(source.clip == null, "mode switch clears audio");
             Key(KeyCode.Alpha3); Key(KeyCode.Return);
             yield return null;
             Check(!view.MotionFrame.Active && m.Current == Actor.Aria, "pass has no skill");
@@ -194,7 +214,19 @@ namespace Reorder.Editor
             Key(KeyCode.R);
             yield return null;
             Check(!view.MotionFrame.Active && m.Current == Actor.Lucid, "reset after impact");
-            Debug.Log("PASS REORDER Play checks: normal, training, locks, movement, strikes, rapid retry and reset.");
+            for (int i = 0; i < 7; ++i) yield return null;
+            Check(source.clip == null, "no delayed audio after rapid retry");
+            Key(KeyCode.Alpha3); Key(KeyCode.Return);
+            yield return null;
+            Check(HasSound("confirm"), "pass acknowledgement");
+            Key(KeyCode.Alpha1); Key(KeyCode.Return);
+            yield return null;
+            Check(m.Result == Outcome.Loss && HasSound("confirm"), "observe before automatic closure");
+            for (int i = 0; i < 9 && HasSound("confirm"); ++i) yield return null;
+            Check(HasSound("lock"), "closure without a strike");
+            Key(KeyCode.R);
+            yield return null;
+            Debug.Log("PASS REORDER Play checks: normal, training, strikes, five sounds, rapid retry and reset.");
         }
     }
 }
