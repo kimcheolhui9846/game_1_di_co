@@ -31,6 +31,7 @@ namespace Reorder
 
         private int turnIndex;
         private int selectedRevision;
+        private Move counteredOpener;
 
         public Actor Current => Result == Outcome.Active ? Order[turnIndex] : Actor.None;
         public Outcome Result { get; private set; } = Outcome.Active;
@@ -55,13 +56,28 @@ namespace Reorder
         };
 
         public IReadOnlyList<Move> History { get; private set; } = NoMoves;
-        public bool CanSuppress => Current == Actor.Raven && History[History.Count - 1] == Move.Observe;
+        public bool CanSuppress => !ShieldUp && Current == Actor.Raven && History[History.Count - 1] == Move.Observe;
+
+        public bool SecondOperation { get; private set; }
+        public bool ShieldUp => SecondOperation && counteredOpener == Move.None;
+        public Move BlockedOpener => DelayResisted ? Move.Delay : counteredOpener;
+        public bool CanSwitchOperation => !Training && (History.Count == 0 || Result != Outcome.Active);
+
+        public bool SwitchOperation()
+        {
+            if (!CanSwitchOperation)
+                return false;
+
+            SecondOperation = !SecondOperation;
+            Restart();
+            return true;
+        }
 
         public bool Training { get; private set; }
         public IReadOnlyList<Move> RecentOpeners { get; private set; } = NoMoves;
         public int SampleCount { get; private set; }
         public bool DelayResisted => Training && RecentOpeners.Count(move => move == Move.Delay) >= 2;
-        public bool CanSwitchMode => Current == Actor.Lucid || Result != Outcome.Active;
+        public bool CanSwitchMode => !SecondOperation && (Current == Actor.Lucid || Result != Outcome.Active);
 
         public bool SwitchMode()
         {
@@ -95,6 +111,8 @@ namespace Reorder
             if (expectedRevision != Revision || !CanPlay(move))
                 return false;
 
+            bool breaksShield = ShieldUp && Current == Actor.Raven && move == Move.Attack
+                && History[History.Count - 1] == Move.Attack;
             Cancel();
             var history = new List<Move>(History) { move };
             if (IsReorder(move))
@@ -103,7 +121,15 @@ namespace Reorder
                 Charge--;
             }
 
-            if (move == Move.Suppress)
+            if (breaksShield)
+            {
+                // Raven can reach this turn only after a reorder. Counter it for phase II.
+                counteredOpener = History[0];
+                turnIndex = 0;
+                Order = InitialOrder;
+                Charge = 1;
+            }
+            else if (move == Move.Suppress)
             {
                 Result = Outcome.Win;
             }
@@ -137,12 +163,13 @@ namespace Reorder
             Charge = 1;
             Result = Outcome.Active;
             History = NoMoves;
+            counteredOpener = Move.None;
             Revision++;
         }
 
         private bool CanPlay(Move move) => Choices.Contains(move)
             && (!IsReorder(move) || Charge > 0)
-            && (move != Move.Delay || !DelayResisted)
+            && move != BlockedOpener
             && (move != Move.Suppress || CanSuppress);
 
         private static bool IsReorder(Move move) => move == Move.Delay || move == Move.Bypass;

@@ -47,6 +47,7 @@ public static class MissionTests
             CueCancelsPendingSounds();
             CueRejectsInvalidTimes();
             Console.WriteLine("PASS combat cues: confirmation, contact, terminal outcomes, frame stalls, cancellation and clock bounds");
+            SecondOperationTests.Run();
             return 0;
         }
         catch (Exception error)

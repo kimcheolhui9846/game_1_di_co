@@ -10,13 +10,18 @@ namespace Reorder.Editor
     public static class MissionChecks
     {
         [MenuItem("REORDER/Check first operation")]
-        public static void Run()
+        public static void Run() => Start(Exercise);
+
+        [MenuItem("REORDER/Check second operation")]
+        public static void RunSecond() => Start(ExerciseSecond);
+
+        static void Start(Func<MissionView, IEnumerator> exercise)
         {
             var view = UnityEngine.Object.FindAnyObjectByType<MissionView>();
             if (!EditorApplication.isPlaying || view == null || view.Game.Revision != 0)
                 throw new InvalidOperationException("Start a fresh FirstOperation Play session first.");
 
-            var steps = Exercise(view);
+            var steps = exercise(view);
             double next = EditorApplication.timeSinceStartup;
             void Tick()
             {
@@ -30,22 +35,133 @@ namespace Reorder.Editor
             EditorApplication.update += Tick;
         }
 
+        static void Check(bool ok, string step)
+        {
+            if (!ok) throw new InvalidOperationException("REORDER check failed: " + step);
+        }
+
+        static void Key(KeyCode key)
+        {
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = key });
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = key });
+        }
+
+        static void Click(MissionView view, float x, float y, int count = 1)
+        {
+            foreach (var type in new[] { EventType.MouseDown, EventType.MouseUp })
+                EditorGUIUtility.QueueGameViewInputEvent(new Event {
+                    type = type, button = 0, clickCount = count, mousePosition = view.ScreenPoint(x, y)
+                });
+        }
+
         // Unity queues input for the following player loop. Assert only after OnGUI has processed it.
+        static IEnumerator ExerciseSecond(MissionView view)
+        {
+            yield return null;
+            var m = view.Game;
+            var source = view.GetComponent<AudioSource>();
+            void Execute(KeyCode key) { Key(key); Key(KeyCode.Return); }
+            Key(KeyCode.Alpha1);
+            yield return null;
+            Click(view, 1060, 48);
+            yield return null;
+            Check(m.SecondOperation && m.ShieldUp && m.Selected == Move.None && m.History.Count == 0,
+                "operation button cancels preview");
+            Click(view, 1060, 48, 2);
+            Key(KeyCode.T);
+            yield return null;
+            Check(m.SecondOperation && !m.Training, "ignore double click and training");
+            for (int i = 0; i < 2; ++i)
+                EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = KeyCode.N });
+            yield return null;
+            Check(!m.SecondOperation && m.History.Count == 0, "held N switches only once");
+            EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = KeyCode.N });
+            Key(KeyCode.N);
+            yield return null;
+            Check(m.SecondOperation && m.ShieldUp, "keyup allows switching again");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Key(KeyCode.N);
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.SecondOperation && m.Current == Actor.Raven && !m.CanSuppress, "first hit");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(!m.ShieldUp && m.BlockedOpener == Move.Delay && m.Charge == 1 &&
+                m.Current == Actor.Lucid && m.History.Count == 3 && view.MotionFrame.Source == Actor.Raven,
+                "break retains strike and restores one charge");
+            int revision = m.Revision;
+            Key(KeyCode.Return); Key(KeyCode.N); Key(KeyCode.T);
+            yield return null;
+            Check(m.Revision == revision && !m.CanSwitchOperation, "no accidental second opener");
+            Key(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Selected == Move.Bypass && m.DisplayOrder[2] == Actor.Raven, "other route preview");
+            Click(view, 500, 930);
+            yield return null;
+            Check(m.Selected == Move.None && m.Charge == 1 && m.Revision == revision &&
+                m.DisplayOrder[2] == Actor.Warden, "counter cancels preview");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.CanSuppress, "round two observation");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.Result == Outcome.Win && m.History.Count == 6, "double lock rescue");
+            Key(KeyCode.R);
+            yield return null;
+            Check(m.ShieldUp && m.BlockedOpener == Move.None && source.clip == null &&
+                !view.MotionFrame.Active && m.History.Count == 0, "retry resets both rounds");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Current == Actor.Lucid && m.BlockedOpener == Move.Bypass && m.Charge == 1,
+                "opposite counter rejects key");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Result == Outcome.Loss && m.History.Last() == Move.Close, "no repeated break");
+            Click(view, 1620, 960);
+            yield return null;
+            Check(m.ShieldUp && m.History.Count == 0, "mouse retry stays in operation two");
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Execute(KeyCode.Alpha1);
+            yield return null;
+            Check(m.Current == Actor.Raven && !m.CanSuppress && m.Selected == Move.None,
+                "shield blocks observed suppression");
+            Execute(KeyCode.Alpha2);
+            yield return null;
+            Check(m.Result == Outcome.Loss && m.ShieldUp, "intact barrier loss");
+            Key(KeyCode.N);
+            yield return null;
+            Check(!m.SecondOperation && !m.Training && m.History.Count == 0 &&
+                source.clip == null && !view.MotionFrame.Active, "return to fresh normal");
+            Key(KeyCode.T); Key(KeyCode.N);
+            yield return null;
+            Check(m.Training && m.DelayResisted && !m.SecondOperation, "isolated training");
+            Key(KeyCode.T);
+            yield return null;
+            Debug.Log("PASS REORDER OP02: shield, counters, rescue, closure, retry and operation switching.");
+        }
+
         static IEnumerator Exercise(MissionView view)
         {
             yield return null;
             var m = view.Game;
             var source = view.GetComponent<AudioSource>();
             bool HasSound(string name) => source.clip != null && source.clip.name == name;
-            void Check(bool ok, string step)
-            {
-                if (!ok) throw new InvalidOperationException("REORDER check failed: " + step);
-            }
-            void Key(KeyCode key)
-            {
-                EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyDown, keyCode = key });
-                EditorGUIUtility.QueueGameViewInputEvent(new Event { type = EventType.KeyUp, keyCode = key });
-            }
             void Pointer(EventType type, float x, float y)
             {
                 EditorGUIUtility.QueueGameViewInputEvent(new Event {
